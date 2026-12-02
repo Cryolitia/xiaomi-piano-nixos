@@ -9,7 +9,7 @@
 `flake.lock` 固定 nixpkgs 和 `project-sunuefi`。内核、固件、BSP 和 Mesa 等包的其他源码由各包定义固定提交与 SHA256。
 
 - nixpkgs 提供 NixOS、GNOME、systemd-boot 和常规用户空间。
-- Linux 7.3.3 基线与 SunUEFI 的有序补丁共同组成 Piano 内核，补丁按原 `series.json` 的 SHA256 校验。NixOS 另外回移 Radxa 的 Iris 补丁，并用 SCMI 策略补丁默认启用 CPU boost。
+- Linux 7.3.3 基线与 SunUEFI 的有序补丁共同组成 Piano 内核，补丁按原 `series.json` 的 SHA256 校验。Iris 的解码顺序、缓冲池、去块滤波、错误时间戳和未显示帧回收补丁均由该序列提供。NixOS 在序列末尾应用 SCMI 策略补丁，默认启用 CPU boost。
 - SunUEFI 提供经过适配的设备树覆盖、BSP 代码、UCM、固件覆盖清单，以及稀疏镜像打包工具。
 - debian-piano 提供板级初始化和音频拓扑构建来源；piano-firmware 提供设备固件。
 - piano-mesa 提供 A830v1 设备 ID 补丁；AudioReach 提供音频拓扑源码。
@@ -58,6 +58,8 @@ SM8750 的 TFE PIX 驱动按 256 字节对齐行跨度，保证 Y、UV 平面和
 
 ## 显示、传感器与无线身份
 
+MSM 使用驱动默认的单个 DRM 设备提供 GPU 渲染与 KMS 显示。Mesa 26.2.6 从 SunUEFI 的 NixOS 补丁清单取得 Vulkan 显示枚举和 Freedreno framebuffer fetch 修复。后者在 A7xx 及更新 GPU 上同步 GMEM 颜色载入或快速清除与后续着色器读取，避免读到旧像素。
+
 GNOME 的内屏 HDR 使用标准 DRM 输出路径。Mutter 根据内核的 EDID／DisplayID、BT.2020 色彩空间和 HDR metadata 属性选择 PQ 输出，负责应用色彩转换、线性合成与面板峰值范围内的色调映射。DPU 使用 IGCv5 解码 PQ 或 Gamma 2.2，经 Gamut v4.3 完成 BT.2020 到 P3-D65 及原厂面板校准，再用 GCv2 转成面板的原生编码；DSI／DSC 保持十位传输。
 
 两份面板校准由 SunUEFI 的 `vendor/firmware/piano-display/manifest.json` 固定来源和摘要，通过固件包安装到 `lib/firmware/qcom/sm8750/piano-{boe,csot}-display.bin`。内核按实际面板 compatible 加载并校验数据，成功后才开放 HDR 属性；缺失或无效时继续普通 SDR 显示。峰值和黑位来自原厂模型，不是逐台光度测量。
@@ -78,6 +80,8 @@ GNOME 的节能、平衡、性能三档由 NixOS 原生的 TuneD 服务及其 PP
 
 传感器使用 FastRPC、libssc 和标准 SensorProxy。导入程序读取 GPT 活动槽位，通过 liblp 校验 super 元数据，再建立只读 ODM/vendor 映射、只读挂载 persist 并复制同机配置与校准数据。FastRPC 设备就绪后启动配置导入和 sensors PD，随后启动 SensorProxy。`hardware.sensor.iio.enable = false` 关闭整条 SSC 服务链；板载 SSC 不使用内核未提供的 `hid-sensor-hub`，只对该 initrd 模块作逐项排除，其余缺失模块仍会阻止构建。
 
+传感器无应答时，旧版 libssc 会反复检查 GLib 主循环，占满一个 CPU 核。共享补丁让 libssc 在调用者的主上下文中阻塞等待，并给启动确认设置 10 秒超时。iio-sensor-proxy 异步启动测量，启动成功后最多再等 10 秒取得首帧。超时会向等待认领的 D-Bus 客户端返回错误，客户端可以重试。上机可用 `monitor-sensor --accel --light` 检查方向和照度，退出后再次运行以验证重新认领。另在空闲时相隔 10 秒读取两次 `systemctl show iio-sensor-proxy -p MainPID -p CPUUsageNSec`，同一进程的 CPU 时间若增长接近 10 秒，即接近占满一核。
+
 GNOME 负责旋转显示和触控、笔输入坐标；不另设旋转守护程序。自动旋转需要未锁定方向、有效加速度计和内置屏幕，并遵循 GNOME 的触摸模式策略：Nanosic 键盘 MCU 的持久输入设备把 `keyboard_attached` 转为标准 `SW_TABLET_MODE`，取下键盘为平板模式，装回后退出。键盘和触控板的 HID 设备移除时，这个模式开关仍保留。
 
 键盘背光和麦克风指示灯通过 LED class 随键盘连接状态注册和移除，驱动保留请求亮度，包括关闭状态。GNOME 设置守护进程 50.1 回补标准 UPower 键盘背光能力的热插拔刷新：设备消失时把背光标为不可用，接回后重新读取实际范围和亮度，由 GNOME Shell 的现有控件更新显示。
@@ -86,7 +90,9 @@ GNOME 负责旋转显示和触控、笔输入坐标；不另设旋转守护程�
 
 板载无线驱动没有取得有效 MAC 时会随机生成地址。启用 NetworkManager 的系统默认使用其标准 `stable` 地址策略，让同一连接配置在保留 NetworkManager 身份数据时跨重启保持地址；连接配置中明确填写的原厂地址优先。蓝牙公共地址由 UEFI 从只读原厂数据取得，经标准 `local-bd-address` 设备树属性交给内核；原厂地址不可用时，固件可从 SoC 身份派生稳定地址。内核通过标准接口将地址提供给 BlueZ，Linux 不再读取 persist 或通过 MGMT 改写控制器地址。
 
-板载 WLAN 的系统挂起策略来自 SunUEFI 的共享 `linux/configs/piano-sleep.config`。NixOS 在构建时核对最终内核配置。
+板载 WLAN 的系统挂起策略来自 SunUEFI 的共享 `linux/configs/piano-sleep.config`。NixOS 在构建时核对最终内核配置。共享设备树为 WCN7850 配置 GPIO18（`wcn_sw_ctrl`）和 GPIO19（`wcn_sw`），并为 VideoCC 提供 `bi_tcxo_div2`、`bi_tcxo_ao_div2` 和 `sleep_clk` 三路时钟。
+
+共享内核在 Piano 空闲时释放 QUP2 的常驻带宽投票，并保留设备树指定的 RPMh 稳压器初始模式。CN0 在活动和唤醒状态的常驻投票按原厂设置只写 Y 字段。`prevent_aoss_sleep` 调试接口按固件协议发送阻止或允许 AOSS 睡眠的请求。上游电池供电的 RTC 测试中，CN0 唤醒投票已符合预期，AOSD 计数仍为零。[上游 AOSD 调查记录](https://github.com/slwyts/Project-SunUEFI/blob/b9b408d2bf08df4f916661e5a7269decd1d1dea1/docs/devel/hardware/aosd.md)
 
 ## 验证镜像的日志采集
 
