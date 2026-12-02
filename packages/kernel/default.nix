@@ -3,7 +3,8 @@ args@{
   buildLinux,
   applyPatches,
   buildPackages,
-  fetchgit,
+  fetchurl,
+  fetchzip,
   sunuefiSrc,
   structuredExtraConfig ? { },
   ...
@@ -46,12 +47,26 @@ let
     assert builtins.hashFile "sha256" (sunuefiSrc + "/${relative}") == entry.sha256;
     kernelInputs + "/${relative}";
 
+  # Match nixpkgs' release tarball so binary caches can supply the download.
+  archivePath = "linux/kernel/v${lib.versions.major series.kernel_version}.x/linux-${series.kernel_version}.tar.xz";
+  kernelArchive =
+    assert lib.assertMsg (
+      series.base_commit == "d50d994bffa3c7c6db2d8bc4c5f0c55e3f46b0cd"
+    ) "Update the Piano kernel source hashes for SunUEFI base ${series.base_commit}";
+    fetchurl {
+      urls = [
+        "https://mirrors.ustc.edu.cn/kernel.org/${archivePath}"
+        "mirror://kernel/${archivePath}"
+      ];
+      hash = "sha256-ecZt3mbNlod/zej302rslGsfQj0rl7WnsXUbdcdk89E=";
+    };
+
   source = applyPatches {
     name = "linux-piano-source";
-    src = fetchgit {
+    # Preserve the fixed-output source path used by existing kernel builds.
+    src = fetchzip {
       name = "source";
-      url = series.source_url;
-      rev = series.base_commit;
+      url = "file://${kernelArchive}";
       hash = "sha256-P+bNjwB204gzpltpfbI6PvV2uxPagElQIKVJopjhx/8=";
     };
     patches = map checkedPatch series.patches ++ [ ./patches/cpufreq-scmi-piano-boost-default.patch ];
@@ -65,7 +80,8 @@ let
     "buildLinux"
     "applyPatches"
     "buildPackages"
-    "fetchgit"
+    "fetchurl"
+    "fetchzip"
     "sunuefiSrc"
     "structuredExtraConfig"
     "extraMeta"

@@ -9,7 +9,7 @@
 `flake.lock` 固定 nixpkgs 和 `project-sunuefi`。内核、固件、BSP 和 Mesa 等包的其他源码由各包定义固定提交与 SHA256。
 
 - nixpkgs 提供 NixOS、GNOME、systemd-boot 和常规用户空间。
-- Linux 7.3.3 基线与 SunUEFI 的有序补丁共同组成 Piano 内核，补丁按原 `series.json` 的 SHA256 校验。Iris 的解码顺序、缓冲池、去块滤波、错误时间戳和未显示帧回收补丁均由该序列提供。NixOS 在序列末尾应用 SCMI 策略补丁，默认启用 CPU boost。
+- Linux 7.3.3 使用与 nixpkgs 相同的官方发布包。Nix 缓存未命中时，先从中科大镜像下载，失败后使用 nixpkgs 的 kernel.org 镜像列表。配方校验 SunUEFI 的基线提交、发布包摘要和解包后的源码树，再按 `series.json` 的顺序和 SHA256 应用补丁。Iris 的解码顺序、缓冲池、去块滤波、错误时间戳和未显示帧回收补丁均由该序列提供。NixOS 在序列末尾应用 SCMI 策略补丁，默认启用 CPU boost。
 - SunUEFI 提供经过适配的设备树覆盖、BSP 代码、UCM、固件覆盖清单，以及稀疏镜像打包工具。
 - debian-piano 提供板级初始化和音频拓扑构建来源；piano-firmware 提供设备固件。
 - piano-mesa 提供 A830v1 设备 ID 补丁；AudioReach 提供音频拓扑源码。
