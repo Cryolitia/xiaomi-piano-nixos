@@ -24,10 +24,7 @@ in
   ];
 
   options.hardware.xiaomi.piano.pen.enable =
-    lib.mkEnableOption "automatic Piano pen Bluetooth initialization"
-    // {
-      default = true;
-    };
+    lib.mkEnableOption "automatic Piano pen Bluetooth initialization";
 
   config = {
     _module.args = {

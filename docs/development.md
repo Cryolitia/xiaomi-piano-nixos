@@ -42,7 +42,7 @@ initrd 只包含根文件系统所需驱动及其依赖，由标准 udev coldplu
 
 默认启用 MiPPS 认证与 SC8541 电荷泵直充，由内核按 PPS 电源能力、电芯温度和电压决定是否进入直充。直充输入电流目标上限为 4 A，两电芯合计充电电流目标上限为 8 A，仍受温控和电源能力限制。挂起先确认电荷泵停止，恢复后重新检查充电条件；拔线会清除固件认证状态。内核同时提供电荷泵硬件看门狗和软件超时保护，无需额外用户态服务。
 
-ASoC 处理声卡组件的延迟探测，DRM 管理显示、面板和背光，键盘驱动自行完成上电、固件与 HID 注册。ADSP 由内核 remoteproc 按设备树自动启动。GLINK 和 GPR 驱动通过内核设备别名加载。USB 调试服务等待 Type-C 的设备角色就绪。手指和触控笔由内核直接提供标准输入。BSP 安装 BOE、CSOT 两套笔校准到固件目录，libwacom 识别 SPI 数位板。蓝牙服务使用带 SunUEFI 补丁的 BlueZ 5.88，先读取未缓存的 PnP ID，再注册 HID 设备，让内核识别触控笔型号。设备绑定后，`piano-touch` 通过 BlueZ 初始化触控笔，可用 `hardware.xiaomi.piano.pen.enable` 控制自动初始化。蓝牙使用内核注册的本机地址，USB configfs 与 Type-C 插拔继续由原有服务处理。
+ASoC 处理声卡组件的延迟探测，DRM 管理显示、面板和背光，键盘驱动自行完成上电、固件与 HID 注册。ADSP 由内核 remoteproc 按设备树自动启动。GLINK 和 GPR 驱动通过内核设备别名加载。USB 调试服务等待 Type-C 的设备角色就绪。手指和触控笔由内核直接提供标准输入。BSP 安装 BOE、CSOT 两套笔校准到固件目录，libwacom 识别 SPI 数位板。蓝牙服务使用带 SunUEFI 补丁的 BlueZ 5.88，先读取未缓存的 PnP ID，再注册 HID 设备，让内核识别触控笔型号。显式设置 `hardware.xiaomi.piano.pen.enable = true;` 后，触摸屏驱动绑定时由 udev 启动 `piano-touch`，通过 BlueZ 初始化触控笔。蓝牙使用内核注册的本机地址，USB configfs 与 Type-C 插拔继续由原有服务处理。
 
 相机和视频设备沿用普通 modalias 与延迟探测。CAMSS 和 Iris 在内核中选择 DMA 映射域；不再由启动脚本修改 IOMMU group。`v4l2loopback` 随同一代内核构建，常驻 C 程序 `piano-camerad` 负责传感器曝光、白平衡、对焦和 ISP 输出，向 PipeWire 发布前后摄像头；应用关闭后停止采集。服务以 root/video 运行，控制 socket 只供 video 组访问。WirePlumber 隐藏内部 CAMSS 入口，避免同时出现原始 ISP 与对外摄像头。
 
