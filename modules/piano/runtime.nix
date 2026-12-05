@@ -31,6 +31,7 @@ in
     + lib.optionalString penBluetooth (builtins.readFile (bspRules + "/79-piano-touch.rules"));
 
   nixpkgs.overlays = [
+    (import ../../packages/freon/overlay.nix)
     (final: previous: {
       libwacom = import ../../packages/sunuefi-patches.nix {
         inherit lib;

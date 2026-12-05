@@ -1,0 +1,234 @@
+--- a/extension.js
++++ b/extension.js
+@@ -26,6 +26,7 @@
+ import BatteryUtil from './batteryUtil.js';
+ 
+ import FreonItem from './freonItem.js';
++import DisplayActivity from './displayActivity.js';
+ 
+ function _makeLogFunction(prefix) {
+     return msg => {
+@@ -165,19 +166,17 @@
+ 
+         this.connect('destroy', this._onButtonDestroy.bind(this));
+ 
+-        // don't postpone the first call by update-time.
+-        this._querySensors();
+-
+-        this._addTimer();
+-        this._updateUI(true);
+-        this._updateUITimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+-            this._updateUI();
+-            // read to update queue
+-            return true;
+-        });
++        this._pollingActive = false;
++        this._timeoutId = 0;
++        this._updateUITimeoutId = 0;
++        this._displayActivity = new DisplayActivity(
++            Main.layoutManager,
++            global.backend?.get_monitor_manager?.(),
++            active => this._setPollingActive(active));
+         this._positionInPanelChangedTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
++            this._positionInPanelChangedTimeoutId = 0;
+             this._positionInPanelChanged();
+-            return false; // execute only once
++            return GLib.SOURCE_REMOVE;
+         });
+     }
+ 
+@@ -498,16 +497,48 @@
+         this._updateUI(true);
+     }
+ 
+-    _updateTimeChanged(){
+-        GLib.Source.remove(this._timeoutId);
++    _setPollingActive(active) {
++        if (this._pollingActive === active)
++            return;
++        this._pollingActive = active;
++        if (!active) {
++            this._removeTimers();
++            return;
++        }
++
++        // Read new values as soon as a display returns, then use the normal
++        // update interval and keep the existing main-loop UI update queue.
++        this._querySensors();
+         this._addTimer();
++        this._updateUI(true);
++        this._updateUITimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
++            this._updateUI();
++            return GLib.SOURCE_CONTINUE;
++        });
++    }
++
++    _removeTimers() {
++        if (this._timeoutId)
++            GLib.Source.remove(this._timeoutId);
++        if (this._updateUITimeoutId)
++            GLib.Source.remove(this._updateUITimeoutId);
++        this._timeoutId = 0;
++        this._updateUITimeoutId = 0;
++    }
++
++    _updateTimeChanged(){
++        if (this._timeoutId) {
++            GLib.Source.remove(this._timeoutId);
++            this._timeoutId = 0;
++        }
++        if (this._pollingActive)
++            this._addTimer();
+     }
+ 
+     _addTimer(){
+         this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, this._settings.get_int('update-time'), () => {
+             this._querySensors();
+-            // readd to update queue
+-            return true;
++            return GLib.SOURCE_CONTINUE;
+         });
+     }
+ 
+@@ -516,6 +547,10 @@
+     }
+ 
+     _onButtonDestroy(){
++        this._displayActivity.destroy();
++        this._pollingActive = false;
++        this._removeTimers();
++
+         this._destroySensorsUtility();
+         this._destroyFreeipmiUtility();
+         this._destroyLiquidctlUtility();
+@@ -531,9 +566,8 @@
+ 
+         this._destroyBatteryUtility();
+ 
+-        GLib.Source.remove(this._timeoutId);
+-        GLib.Source.remove(this._updateUITimeoutId);
+-        GLib.Source.remove(this._positionInPanelChangedTimeoutId);
++        if (this._positionInPanelChangedTimeoutId)
++            GLib.Source.remove(this._positionInPanelChangedTimeoutId);
+ 
+         for (let signal of this._settingChangedSignals){
+             this._settings.disconnect(signal);
+@@ -541,6 +575,8 @@
+     }
+ 
+     _querySensors(){
++        if (!this._pollingActive)
++            return;
+         for (let sensor of Object.values(this._utils)) {
+             if (sensor.available) {
+                 sensor.execute(() => {
+@@ -551,6 +587,8 @@
+     }
+ 
+     _updateUI(needUpdate = false){
++        if (!this._pollingActive)
++            return;
+         for (let sensor of Object.values(this._utils)) {
+             if (sensor.available && sensor.updated) {
+                 this.debug(sensor + ' updated');
+--- /dev/null
++++ b/displayActivity.js
+@@ -0,0 +1,98 @@
++import Gio from 'gi://Gio';
++
++// Observe the compositor's screen power mode, not the session lock state.
++// Mutter owns this service in the shell process, so never construct a
++// synchronous D-Bus proxy here.
++export default class DisplayActivity {
++    constructor(layoutManager, monitorManager, changed) {
++        this._layoutManager = layoutManager;
++        this._monitorManager = monitorManager;
++        this._changed = changed;
++        this._active = null;
++        this._ready = false;
++        this._cancellable = new Gio.Cancellable();
++        this._layoutId = layoutManager.connect('monitors-changed', () => this._update());
++        this._update();
++
++        try {
++            Gio.DBusProxy.new_for_bus(
++                Gio.BusType.SESSION,
++                Gio.DBusProxyFlags.DO_NOT_AUTO_START |
++                    Gio.DBusProxyFlags.GET_INVALIDATED_PROPERTIES,
++                null,
++                'org.gnome.Mutter.DisplayConfig',
++                '/org/gnome/Mutter/DisplayConfig',
++                'org.gnome.Mutter.DisplayConfig',
++                this._cancellable,
++                (_source, result) => this._proxyReady(result));
++        } catch (error) {
++            logError(error, '[FREON] Could not observe display power mode');
++            this._ready = true;
++            this._update();
++        }
++    }
++
++    _proxyReady(result) {
++        // The extension might have been disabled during proxy construction.
++        let proxy;
++        try {
++            proxy = Gio.DBusProxy.new_for_bus_finish(result);
++        } catch (error) {
++            if (this._changed)
++                logError(error, '[FREON] Could not observe display power mode');
++        }
++        if (!this._changed)
++            return;
++
++        this._proxy = proxy;
++        if (proxy) {
++            this._propertiesId = proxy.connect('g-properties-changed', () => this._update());
++            this._ownerId = proxy.connect('notify::g-name-owner', () => this._update());
++        }
++        this._ready = true;
++        this._update();
++    }
++
++    _hasActiveOutput() {
++        if (!this._ready || this._layoutManager.monitors.length === 0)
++            return false;
++
++        // An unsupported/unknown DPMS mode must not stop the user's display.
++        const mode = this._proxy?.get_name_owner() ?
++            this._proxy.get_cached_property('PowerSaveMode')?.deepUnpack() : null;
++        if (![1, 2, 3].includes(mode))
++            return true;
++
++        // Mutter's global DPMS state disables native KMS devices. A logical
++        // virtual output (e.g. remote desktop) can remain visible. If this
++        // shell version cannot identify virtual monitors, keep polling.
++        const logical = this._monitorManager?.get_logical_monitors?.();
++        if (!logical)
++            return true;
++        return logical.some(monitor => {
++            const monitors = monitor.get_monitors?.();
++            return !monitors || monitors.some(m => m.is_virtual?.() ?? true);
++        });
++    }
++
++    _update() {
++        if (!this._changed)
++            return;
++        const active = this._hasActiveOutput();
++        if (active === this._active)
++            return;
++        this._active = active;
++        this._changed(active);
++    }
++
++    destroy() {
++        this._changed = null;
++        this._cancellable.cancel();
++        this._layoutManager.disconnect(this._layoutId);
++        if (this._proxy) {
++            this._proxy.disconnect(this._propertiesId);
++            this._proxy.disconnect(this._ownerId);
++            this._proxy = null;
++        }
++    }
++}
