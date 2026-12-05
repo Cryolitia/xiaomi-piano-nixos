@@ -1,9 +1,14 @@
 {
   lib,
   pianoPackages,
+  pianoSunuefiSrc,
   ...
 }:
 
+let
+  release = builtins.fromJSON (builtins.readFile (pianoSunuefiSrc + "/config/release.json"));
+  kfenceParams = lib.filter (lib.hasPrefix "kfence.deferrable=") (lib.splitString " " release.kernel.command_line);
+in
 {
   # Root devices, filesystems, desktop and bootloader remain caller policy.
   boot.kernelPackages = lib.mkDefault pianoPackages.kernelPackages;
@@ -14,10 +19,13 @@
     name = lib.mkDefault "piano.dtb";
   };
 
-  boot.kernelParams = [
-    "clk_ignore_unused"
-    "pd_ignore_unused"
-    "iommu.passthrough=1"
+  boot.kernelParams = lib.mkMerge [
+    (lib.mkBefore kfenceParams)
+    [
+      "clk_ignore_unused"
+      "pd_ignore_unused"
+      "iommu.passthrough=1"
+    ]
   ];
 
   # The Adreno SMMU uses GPUCC. The APPS SMMU can probe before initrd coldplug.
