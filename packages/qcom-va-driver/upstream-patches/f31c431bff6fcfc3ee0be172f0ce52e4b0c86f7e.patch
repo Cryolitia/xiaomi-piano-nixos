@@ -1,0 +1,30 @@
+From f31c431bff6fcfc3ee0be172f0ce52e4b0c86f7e Mon Sep 17 00:00:00 2001
+From: Xilin Wu <sophon@radxa.com>
+Date: Wed, 25 Nov 2026 08:42:17 -0500
+Subject: [PATCH] fix(copy): pass format arguments to the misaligned-copy trace
+
+trace() forwards its first argument to fprintf as the format, so the
+argument-less call added by the previous commit trips -Wformat-security,
+which Ubuntu's GCC enables by default. With -Dwerror=true this breaks
+the gpu_copy build in CI.
+
+Print the copy size like the other surface copy traces.
+
+Signed-off-by: Xilin Wu <sophon@radxa.com>
+---
+ src/gpu-copy.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/gpu-copy.cpp b/src/gpu-copy.cpp
+index dd7cb4f..205b869 100644
+--- a/src/gpu-copy.cpp
++++ b/src/gpu-copy.cpp
+@@ -258,7 +258,7 @@ void SurfaceCopier::copy(const std::shared_ptr<Memory> &dst, const std::shared_p
+             impl_ = std::make_unique<Impl>(render_fd_);
+         if (impl_->cpu || !gpu_copy_aligned(*src) || !gpu_copy_aligned(*dst)) {
+             if (!impl_->cpu)
+-                trace("surface copy mode=cpu: layout not 64-byte aligned for GPU copy");
++                trace("surface copy mode=cpu %ux%u: layout not 64-byte aligned for GPU copy", w, h);
+             copy_surface(*dst, *src, w, h);
+             return;
+         }

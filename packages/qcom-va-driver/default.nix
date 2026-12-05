@@ -25,7 +25,15 @@ stdenv.mkDerivation {
     hash = "sha256-jBqsPU/xReoQLyI01N83w848nNj+87w0ol5ESNUwI9E=";
   };
 
-  patches = [ ./prefer-cpu-small-linear-decode-copies.patch ];
+  patches = [
+    ./upstream-patches/df0e5868a7fec9df368c4f6564b8b0f53a1f8e74.patch
+    ./upstream-patches/3678973b687be0fcbcdd1f0ccf9594eae2a85af6.patch
+    ./upstream-patches/f5f179d9c770390e1afc7aca3d5808a996a7bc4f.patch
+    ./upstream-patches/ffc9c6d19e5deeb9211c41919cc60eb515d27ecc.patch
+    ./upstream-patches/f31c431bff6fcfc3ee0be172f0ce52e4b0c86f7e.patch
+    ./upstream-patches/0ae06b5aba950694c04f00f7ef79cab4b50599cd.patch
+    ./prefer-cpu-small-linear-decode-copies.patch
+  ];
 
   strictDeps = true;
 

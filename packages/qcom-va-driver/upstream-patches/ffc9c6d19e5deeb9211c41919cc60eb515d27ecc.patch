@@ -1,0 +1,73 @@
+From ffc9c6d19e5deeb9211c41919cc60eb515d27ecc Mon Sep 17 00:00:00 2001
+From: Xilin Wu <sophon@radxa.com>
+Date: Wed, 25 Nov 2026 04:26:41 -0500
+Subject: [PATCH] fix(copy): copy misaligned imports on the CPU
+
+GPU copy imports each plane as a linear RGBA8 EGL image at the plane's
+offset and pitch. On Adreno this needs 64-byte alignment that nothing
+checked:
+
+- A plane offset that is not a multiple of 64 is copied from or to the
+  wrong place without an error: sources go wrong below 16-byte
+  alignment, destinations below 64. data_offset could already be any
+  sample-aligned value, and chroma can now be skewed off the row grid.
+- A pitch that is not a multiple of 64 makes Mesa reject the import, so
+  the encode or decode fails even though a CPU copy would work.
+
+Fall back to the CPU copy when either surface's pitch, luma offset or
+chroma offset is not 64-byte aligned. Driver, V4L2 and VPP allocations
+use 128-byte aligned strides and zero offsets, so their copies stay on
+the GPU.
+
+Tested on Radxa Dragon Q8B (SC8280XP, Adreno 690) with imported NV12
+and P010 surfaces as encoder input and decoder output across offsets
+and pitch paddings from 4 to 64 bytes.
+
+Signed-off-by: Xilin Wu <sophon@radxa.com>
+---
+ README.md        |  2 +-
+ src/gpu-copy.cpp | 11 ++++++++++-
+ 2 files changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/README.md b/README.md
+index 13166f3..b4975c3 100644
+--- a/README.md
++++ b/README.md
+@@ -181,7 +181,7 @@ ffmpeg -hwaccel vaapi -hwaccel_device /dev/dri/renderD128 \
+ | `LIBVA_DRIVER_NAME=qcom` | Explicitly select this backend. |
+ | `LIBVA_DRIVERS_PATH=/path/to/build` | Load an uninstalled build. |
+ | `IRIS_VAAPI_DEVICE` / `IRIS_VAAPI_ENCODER_DEVICE` | Override video-device discovery. |
+-| `IRIS_VAAPI_COPY=gpu` or `cpu` | Default: GPU when built in, otherwise CPU. Explicit GPU requires GPU-copy support. |
++| `IRIS_VAAPI_COPY=gpu` or `cpu` | Default: GPU when built in, otherwise CPU. Explicit GPU requires GPU-copy support. Imports whose pitch or plane offsets are not 64-byte aligned are always copied on the CPU. |
+ | `IRIS_VAAPI_DEBUG=1` | Enable diagnostics. |
+ 
+ Use clang-format 22 with the checked-in `.clang-format` (Meson targets: `format`,
+diff --git a/src/gpu-copy.cpp b/src/gpu-copy.cpp
+index 2b7d6d8..dd7cb4f 100644
+--- a/src/gpu-copy.cpp
++++ b/src/gpu-copy.cpp
+@@ -16,6 +16,13 @@
+ 
+ namespace irisva {
+ namespace {
++// Adreno misplaces linear copies whose plane base is not 64-byte aligned
++// without reporting an error, and Mesa rejects imports whose pitch is not a
++// multiple of 64. Driver and V4L2 allocations always comply; an imported
++// DMA-BUF may not, and is copied on the CPU instead.
++bool gpu_copy_aligned(const Memory &m) {
++    return !(m.stride % 64) && !(m.data_offset % 64) && !(m.chroma() % 64);
++}
+ class GpuCopy {
+     int fd_ = -1;
+     gbm_device *gbm_ = nullptr;
+@@ -249,7 +256,9 @@ void SurfaceCopier::copy(const std::shared_ptr<Memory> &dst, const std::shared_p
+     try {
+         if (!impl_)
+             impl_ = std::make_unique<Impl>(render_fd_);
+-        if (impl_->cpu) {
++        if (impl_->cpu || !gpu_copy_aligned(*src) || !gpu_copy_aligned(*dst)) {
++            if (!impl_->cpu)
++                trace("surface copy mode=cpu: layout not 64-byte aligned for GPU copy");
+             copy_surface(*dst, *src, w, h);
+             return;
+         }

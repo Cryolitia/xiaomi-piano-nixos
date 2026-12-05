@@ -1,0 +1,27 @@
+From f5f179d9c770390e1afc7aca3d5808a996a7bc4f Mon Sep 17 00:00:00 2001
+From: Xilin Wu <sophon@radxa.com>
+Date: Wed, 25 Nov 2026 04:12:51 -0500
+Subject: [PATCH] style: wrap Memory::chroma() to the column limit
+
+Keeps format-check clean after the chroma_skew change.
+
+Signed-off-by: Xilin Wu <sophon@radxa.com>
+---
+ src/internal.hpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/src/internal.hpp b/src/internal.hpp
+index 6ccc99f..d11ac89 100644
+--- a/src/internal.hpp
++++ b/src/internal.hpp
+@@ -69,7 +69,9 @@ struct Memory {
+     ~Memory();
+     uint8_t *map();
+     // Byte offset of the chroma plane from the start of the buffer.
+-    size_t chroma() const { return size_t(data_offset) + size_t(stride) * storage_height + chroma_skew; }
++    size_t chroma() const {
++        return size_t(data_offset) + size_t(stride) * storage_height + chroma_skew;
++    }
+ };
+ class Decoder;
+ class SurfaceCopier {

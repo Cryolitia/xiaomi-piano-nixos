@@ -1,0 +1,35 @@
+From 0ae06b5aba950694c04f00f7ef79cab4b50599cd Mon Sep 17 00:00:00 2001
+From: Xilin Wu <sophon@radxa.com>
+Date: Wed, 2 Dec 2026 23:32:36 +0800
+Subject: [PATCH] fix(surface): align the P010 pitch to 256 bytes
+
+Iris aligns the linear P010 pitch to 256 bytes (NV12: 128). With
+128-byte aligned P010 surfaces, the encoder cannot take them directly
+at widths such as 642 and copies every frame through staging.
+
+Align the P010 pitch to 256 bytes. HEVC Main10 encoding at 642x482 goes
+from 157 to 520 fps.
+
+Tested on Radxa Dragon Q8B (SC8280XP).
+
+Signed-off-by: Xilin Wu <sophon@radxa.com>
+---
+ src/surface-copy.cpp | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/surface-copy.cpp b/src/surface-copy.cpp
+index 8629b82..d6c6ff5 100644
+--- a/src/surface-copy.cpp
++++ b/src/surface-copy.cpp
+@@ -72,7 +72,10 @@ std::shared_ptr<Memory> allocate_surface(int render_fd, unsigned width, unsigned
+     m->height = height;
+     m->fourcc = fourcc;
+     unsigned bytes_per_sample = is_rgb(fourcc) ? 4 : fourcc == VA_FOURCC_P010 ? 2 : 1;
+-    m->stride = (width * bytes_per_sample + 127) & ~127u;
++    // Iris aligns linear P010 rows to 256 bytes (NV12 to 128) for both the
++    // encoder input and decoder output; match it so surfaces can be shared.
++    unsigned pitch_align = fourcc == VA_FOURCC_P010 ? 256 : 128;
++    m->stride = (width * bytes_per_sample + pitch_align - 1) & ~(pitch_align - 1);
+     m->storage_height = (height + 31) & ~31u;
+     long page_size = sysconf(_SC_PAGESIZE);
+     check(page_size > 0, "cannot determine page size");

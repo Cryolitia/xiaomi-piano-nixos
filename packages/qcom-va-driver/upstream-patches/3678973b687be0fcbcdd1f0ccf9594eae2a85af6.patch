@@ -1,0 +1,78 @@
+From 3678973b687be0fcbcdd1f0ccf9594eae2a85af6 Mon Sep 17 00:00:00 2001
+From: Xilin Wu <sophon@radxa.com>
+Date: Wed, 25 Nov 2026 04:12:51 -0500
+Subject: [PATCH] fix(vpp): honour chroma_skew in the Vulkan backend
+
+The previous commit lets an imported DMA-BUF place its chroma plane off
+the luma row grid and moves every chroma offset to Memory::chroma(), but
+the Vulkan VPP backend still computed it as
+data_offset + stride * storage_height.
+
+With a skewed import (for instance Mesa freedreno's linear NV12, where
+chroma starts at align(y_size, 4096)), tone mapping and transform read
+chroma from the wrong place when the surface is the source, and write it
+into the gap between the planes when it is the target. Auto selection
+always uses Vulkan for tone mapping and prefers it for overlays, and
+builds without CDSP use it for everything.
+
+Use chroma() in process() and transform(), bound the chroma plane by
+chroma() in validate_layout(), and require an even chroma offset there
+as the shaders address 16-bit units.
+
+Tested on Radxa Dragon Q8B (SC8280XP, Adreno 690): with chroma 1152
+bytes past the grid at 1920x1080, NV12/P010 scaling, P010 to NV12
+conversion and HDR10 tone mapping now give output identical to a
+row-aligned import and to the CDSP backend, with no writes outside the
+planes.
+
+Signed-off-by: Xilin Wu <sophon@radxa.com>
+---
+ src/vulkan/vpp.cpp | 17 +++++++----------
+ 1 file changed, 7 insertions(+), 10 deletions(-)
+
+diff --git a/src/vulkan/vpp.cpp b/src/vulkan/vpp.cpp
+index c10ad99..cd35722 100644
+--- a/src/vulkan/vpp.cpp
++++ b/src/vulkan/vpp.cpp
+@@ -49,10 +49,8 @@ void validate_layout(const Memory &memory, const Surface &surface) {
+     check(memory.fd >= 0 && memory.fourcc == surface.fourcc && memory.width >= surface.width &&
+               memory.height >= surface.height && memory.stride >= row_bytes &&
+               memory.storage_height >= surface.height && !(memory.stride & 1) &&
+-              !(memory.data_offset & 1) && memory.size <= UINT32_MAX &&
+-              uint64_t(memory.data_offset) +
+-                      uint64_t(memory.stride) *
+-                          (uint64_t(memory.storage_height) + surface.height / 2 - 1) +
++              !(memory.data_offset & 1) && !(memory.chroma() & 1) && memory.size <= UINT32_MAX &&
++              uint64_t(memory.chroma()) + uint64_t(memory.stride) * (surface.height / 2 - 1) +
+                       row_bytes <=
+                   memory.size,
+           "unsupported Vulkan DMA-BUF layout", VA_STATUS_ERROR_INVALID_SURFACE);
+@@ -602,11 +600,11 @@ void VulkanVpp::process(const VppPicture &picture, Surface &target) {
+                       crop.height,
+                       src.stride,
+                       src.data_offset + unsigned(crop.y) * src.stride + unsigned(crop.x) * 2,
+-                      src.data_offset + src.storage_height * src.stride +
+-                          unsigned(crop.y / 2) * src.stride + unsigned(crop.x) * 2,
++                      unsigned(src.chroma()) + unsigned(crop.y / 2) * src.stride +
++                          unsigned(crop.x) * 2,
+                       dst.stride,
+                       dst.data_offset,
+-                      dst.data_offset + dst.storage_height * dst.stride,
++                      unsigned(dst.chroma()),
+                       float(source_pq),
+                       destination,
+                       1.5f * destination - 0.5f};
+@@ -643,11 +641,10 @@ void VulkanVpp::transform(const VppPicture &picture, Surface &target) {
+     p.enlarging = crop.width < p.scaled_width || crop.height < p.scaled_height;
+     p.src_stride = src.stride;
+     p.src_y = src.data_offset + crop.y * src.stride + crop.x * (1 + p.src_wide);
+-    p.src_uv = src.data_offset + src.stride * (src.storage_height + crop.y / 2) +
+-               crop.x * (1 + p.src_wide);
++    p.src_uv = int32_t(src.chroma()) + src.stride * (crop.y / 2) + crop.x * (1 + p.src_wide);
+     p.dst_stride = dst.stride;
+     p.dst_y = dst.data_offset;
+-    p.dst_uv = dst.data_offset + dst.stride * dst.storage_height;
++    p.dst_uv = int32_t(dst.chroma());
+     bool scaling = p.src_width != p.scaled_width || p.src_height != p.scaled_height;
+     if (scaling) {
+         impl_->prepare_filters(p.src_width, p.src_height, p.scaled_width, p.scaled_height);
