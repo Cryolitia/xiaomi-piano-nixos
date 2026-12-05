@@ -1,0 +1,185 @@
+diff --git a/README.md b/README.md
+index 13166f3..e9ab223 100644
+--- a/README.md
++++ b/README.md
+@@ -181,7 +181,7 @@ ffmpeg -hwaccel vaapi -hwaccel_device /dev/dri/renderD128 \
+ | `LIBVA_DRIVER_NAME=qcom` | Explicitly select this backend. |
+ | `LIBVA_DRIVERS_PATH=/path/to/build` | Load an uninstalled build. |
+ | `IRIS_VAAPI_DEVICE` / `IRIS_VAAPI_ENCODER_DEVICE` | Override video-device discovery. |
+-| `IRIS_VAAPI_COPY=gpu` or `cpu` | Default: GPU when built in, otherwise CPU. Explicit GPU requires GPU-copy support. |
++| `IRIS_VAAPI_COPY=gpu` or `cpu` | Default: CPU for small, coherently allocated linear NV12/P010 decoder exports; GPU for other copies when built in, otherwise CPU. Explicit GPU requires GPU-copy support. |
+ | `IRIS_VAAPI_DEBUG=1` | Enable diagnostics. |
+ 
+ Use clang-format 22 with the checked-in `.clang-format` (Meson targets: `format`,
+diff --git a/src/cpu-copy.cpp b/src/cpu-copy.cpp
+index fe078d5..2177c6c 100644
+--- a/src/cpu-copy.cpp
++++ b/src/cpu-copy.cpp
+@@ -14,7 +14,8 @@ struct SurfaceCopier::Impl {
+     }
+ };
+ 
+-SurfaceCopier::SurfaceCopier(int render_fd) : render_fd_(render_fd) {}
++SurfaceCopier::SurfaceCopier(int render_fd, SurfaceCopyUse use)
++    : render_fd_(render_fd), use_(use) {}
+ SurfaceCopier::~SurfaceCopier() = default;
+ void SurfaceCopier::copy(const std::shared_ptr<Memory> &dst, const std::shared_ptr<Memory> &src,
+                          unsigned w, unsigned h) {
+diff --git a/src/decoder.cpp b/src/decoder.cpp
+index 1b13105..3e5a085 100644
+--- a/src/decoder.cpp
++++ b/src/decoder.cpp
+@@ -106,7 +106,7 @@ Decoder::Decoder(const std::string &device, unsigned width, unsigned height, uns
+     : render_fd_(render_fd), width_(width), height_(height),
+       preferred_pool_size_(std::min(64u, std::max(32u, surfaces + 4))),
+       fourcc_(rt_format == VA_RT_FORMAT_YUV420_10 ? VA_FOURCC_P010 : VA_FOURCC_NV12),
+-      copier_(render_fd) {
++      copier_(render_fd, SurfaceCopyUse::DecodeExport) {
+     fd_ = open(device.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
+     check(fd_ >= 0, "open Iris decoder");
+     try {
+diff --git a/src/encoder.cpp b/src/encoder.cpp
+index 2ab6bc4..26516c6 100644
+--- a/src/encoder.cpp
++++ b/src/encoder.cpp
+@@ -835,7 +835,7 @@ std::shared_ptr<EncodeTask> Encoder::encode(const EncodeSettings &s, const Encod
+                 m->origin = MemoryOrigin::MsmCoherent;
+                 e.staging[index] = m;
+                 if (!e.copier)
+-                    e.copier = std::make_unique<SurfaceCopier>(e.render_fd);
++                    e.copier = std::make_unique<SurfaceCopier>(e.render_fd, SurfaceCopyUse::EncodeStaging);
+             }
+             e.copier->copy(e.staging[index], memory, e.width, e.height);
+             memory = e.staging[index];
+diff --git a/src/gpu-copy.cpp b/src/gpu-copy.cpp
+index 1120d3a..b294d7b 100644
+--- a/src/gpu-copy.cpp
++++ b/src/gpu-copy.cpp
+@@ -16,6 +16,49 @@
+ 
+ namespace irisva {
+ namespace {
++// Only decoder CAPTURE and independent coherent GEM storage are known
++// linear and CPU-accessible here. Use the actual copied (possibly coded /
++// aligned) dimensions, not the presentation size. The small-frame bounds are
++// the validated NV12 864x480 (896-byte pitch) and P010 640x368 (1280-byte
++// pitch, 384 storage rows) allocations; keep larger or unknown storage on GPU.
++struct CpuCopyLimit {
++    uint64_t bytes;
++    size_t allocation;
++    unsigned rows;
++};
++
++bool cpu_copy_layout(const Memory &memory, unsigned w, unsigned h, unsigned sample_bytes,
++                     unsigned chroma_rows, const CpuCopyLimit &limit) {
++    uint64_t row_bytes = ((uint64_t(w) + 1) & ~uint64_t(1)) * sample_bytes;
++    if (memory.fd < 0 || memory.data_offset || memory.size > limit.allocation ||
++        w > memory.width || h > memory.height || h > memory.storage_height ||
++        row_bytes > memory.stride || memory.stride % sample_bytes)
++        return false;
++
++    uint64_t chroma_offset = uint64_t(memory.stride) * memory.storage_height;
++    return chroma_offset <= memory.size &&
++           uint64_t(chroma_rows - 1) * memory.stride + row_bytes <= memory.size - chroma_offset;
++}
++
++bool small_decode_copy(const Memory &dst, const Memory &src, unsigned w, unsigned h) {
++    constexpr CpuCopyLimit nv12{622080, 647168, 720};
++    constexpr CpuCopyLimit p010{706560, 737280, 552};
++    if (&dst == &src || dst.fd == src.fd || src.origin != MemoryOrigin::Iris ||
++        dst.origin != MemoryOrigin::MsmCoherent || src.fourcc != dst.fourcc ||
++        (src.fourcc != VA_FOURCC_NV12 && src.fourcc != VA_FOURCC_P010) || !w || !h)
++        return false;
++
++    const CpuCopyLimit &limit = src.fourcc == VA_FOURCC_NV12 ? nv12 : p010;
++    unsigned sample_bytes = src.fourcc == VA_FOURCC_P010 ? 2 : 1;
++    uint64_t chroma_rows = (uint64_t(h) + 1) / 2;
++    if (uint64_t(h) + chroma_rows > limit.rows)
++        return false;
++
++    uint64_t chroma_samples = (uint64_t(w) + 1) & ~uint64_t(1);
++    uint64_t bytes = (uint64_t(w) * h + chroma_samples * chroma_rows) * sample_bytes;
++    return bytes <= limit.bytes && cpu_copy_layout(src, w, h, sample_bytes, chroma_rows, limit) &&
++           cpu_copy_layout(dst, w, h, sample_bytes, chroma_rows, limit);
++}
+ class GpuCopy {
+     int fd_ = -1;
+     gbm_device *gbm_ = nullptr;
+@@ -194,19 +237,22 @@ class GpuCopy {
+ } // namespace
+ 
+ struct SurfaceCopier::Impl {
+-    bool cpu;
++    enum class Mode { Auto, Cpu, Gpu };
++    Mode mode;
+     std::mutex mutex;
+     std::condition_variable wake;
+     bool stop = false;
+     std::packaged_task<void(GpuCopy *, std::exception_ptr)> task;
+     std::thread worker;
+-    explicit Impl(int render_fd) {
+-        const char *mode = std::getenv("IRIS_VAAPI_COPY");
+-        check(!mode || !strcmp(mode, "gpu") || !strcmp(mode, "cpu"),
++    Impl() {
++        const char *value = std::getenv("IRIS_VAAPI_COPY");
++        check(!value || !strcmp(value, "gpu") || !strcmp(value, "cpu"),
+               "IRIS_VAAPI_COPY must be gpu or cpu", VA_STATUS_ERROR_INVALID_PARAMETER);
+-        cpu = mode && !strcmp(mode, "cpu");
+-        trace("surface copy selected mode=%s", cpu ? "cpu" : "gpu");
+-        if (!cpu)
++        mode = !value ? Mode::Auto : !strcmp(value, "cpu") ? Mode::Cpu : Mode::Gpu;
++        trace("surface copy selected mode=%s", value ? value : "auto");
++    }
++    void start_gpu(int render_fd) {
++        if (!worker.joinable())
+             worker = std::thread([this, render_fd] {
+                 // All EGL calls, including teardown, stay on this thread. VA entry
+                 // points may migrate between threads with arbitrary caller GL state.
+@@ -241,17 +287,21 @@ struct SurfaceCopier::Impl {
+     }
+ };
+ 
+-SurfaceCopier::SurfaceCopier(int render_fd) : render_fd_(render_fd) {}
++SurfaceCopier::SurfaceCopier(int render_fd, SurfaceCopyUse use)
++    : render_fd_(render_fd), use_(use) {}
+ SurfaceCopier::~SurfaceCopier() = default;
+ void SurfaceCopier::copy(const std::shared_ptr<Memory> &dst, const std::shared_ptr<Memory> &src,
+                          unsigned w, unsigned h) {
+     try {
+         if (!impl_)
+-            impl_ = std::make_unique<Impl>(render_fd_);
+-        if (impl_->cpu) {
++            impl_ = std::make_unique<Impl>();
++        if (impl_->mode == Impl::Mode::Cpu ||
++            (impl_->mode == Impl::Mode::Auto && use_ == SurfaceCopyUse::DecodeExport &&
++             small_decode_copy(*dst, *src, w, h))) {
+             copy_surface(*dst, *src, w, h);
+             return;
+         }
++        impl_->start_gpu(render_fd_);
+         auto start = std::chrono::steady_clock::now();
+         std::packaged_task<void(GpuCopy *, std::exception_ptr)> task(
+             [&](GpuCopy *gpu, std::exception_ptr error) {
+diff --git a/src/internal.hpp b/src/internal.hpp
+index 1744f55..4988ae7 100644
+--- a/src/internal.hpp
++++ b/src/internal.hpp
+@@ -65,15 +65,17 @@ struct Memory {
+     uint8_t *map();
+ };
+ class Decoder;
++enum class SurfaceCopyUse { DecodeExport, EncodeStaging };
+ class SurfaceCopier {
+     // Calls are serialized by the owning decoder or encoder, including lazy setup.
+     struct Impl;
+     // Borrowed VA display fd; duplicated when GPU copying is first used.
+     [[maybe_unused]] int render_fd_;
++    [[maybe_unused]] SurfaceCopyUse use_;
+     std::unique_ptr<Impl> impl_;
+ 
+   public:
+-    explicit SurfaceCopier(int render_fd);
++    SurfaceCopier(int render_fd, SurfaceCopyUse use);
+     ~SurfaceCopier();
+     void copy(const std::shared_ptr<Memory> &destination, const std::shared_ptr<Memory> &source,
+               unsigned width, unsigned height);

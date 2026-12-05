@@ -25,6 +25,8 @@ stdenv.mkDerivation {
     hash = "sha256-jBqsPU/xReoQLyI01N83w848nNj+87w0ol5ESNUwI9E=";
   };
 
+  patches = [ ./prefer-cpu-small-linear-decode-copies.patch ];
+
   strictDeps = true;
 
   nativeBuildInputs = [
