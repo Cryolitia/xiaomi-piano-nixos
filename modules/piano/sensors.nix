@@ -23,6 +23,24 @@ let
     lib.concatMapStrings (
       core: numberedTemps "cpu_${cluster}_${toString core}_" "CPU ${toString (firstCpu + core)} Sensor" 2
     ) (lib.range 0 (count - 1));
+
+  # Thermal hwmon converts the DTS zone names from hyphens to underscores.
+  pmicTemps =
+    lib.concatMapAttrsStringSep "\n"
+      (name: label: ''
+        chip "${name}_thermal-*"
+          label temp1 "${label} Die Temperature"
+      '')
+      {
+        pm8550 = "PM8550";
+        pm8550ve_d = "PM8550VE D";
+        pm8550ve_f = "PM8550VE F";
+        pm8550ve_g = "PM8550VE G";
+        pm8550ve = "PM8550VE I";
+        pm8550vs_j = "PM8550VS J";
+        pmih0108 = "PMIH0108";
+        pmih0108_l = "PMIH0108 Lite";
+      };
 in
 {
   environment.etc."sensors.d/piano.conf".text = ''
@@ -58,6 +76,7 @@ in
   + numberedTemps "aoss" "Always-On Subsystem Sensor" 4
   + numberedTemps "nsphvx" "NSP HVX Sensor" 3
   + numberedTemps "nsphmx" "NSP HMX Sensor" 4
+  + pmicTemps
   + ''
     chip "video_thermal-*"
       label temp1 "SoC Video Block"

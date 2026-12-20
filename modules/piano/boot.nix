@@ -7,7 +7,9 @@
 
 let
   release = builtins.fromJSON (builtins.readFile (pianoSunuefiSrc + "/config/release.json"));
-  kfenceParams = lib.filter (lib.hasPrefix "kfence.deferrable=") (lib.splitString " " release.kernel.command_line);
+  kfenceParams = lib.filter (lib.hasPrefix "kfence.deferrable=") (
+    lib.splitString " " release.kernel.command_line
+  );
 in
 {
   # Root devices, filesystems, desktop and bootloader remain caller policy.
@@ -15,8 +17,8 @@ in
 
   hardware.deviceTree = {
     enable = lib.mkDefault true;
-    dtbSource = lib.mkDefault pianoPackages.deviceTree;
-    name = lib.mkDefault "piano.dtb";
+    # Use NixOS' default dtbSource so kernel overrides also select their DTB.
+    name = lib.mkDefault pianoPackages.deviceTreeName;
   };
 
   boot.kernelParams = lib.mkMerge [
@@ -34,6 +36,7 @@ in
     "gpucc_sm8750"
     "pinctrl_sm8750"
     "phy_qcom_qmp_ufs"
+    "qcom_ice"
     "ufs_qcom"
     "sd_mod"
     "ext4"

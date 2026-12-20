@@ -102,7 +102,27 @@
             assert !cfg.services.power-profiles-daemon.enable;
             assert !cfg.boot.loader.external.enable;
             assert !(hardwareOnly.options.hardware.xiaomi.piano ? memoryGiB);
+            assert lib.all
+              (
+                systemConfig:
+                let
+                  kernel = systemConfig.boot.kernelPackages.kernel;
+                  dt = systemConfig.hardware.deviceTree;
+                in
+                dt.enable
+                && kernel.buildDTBs
+                && dt.name == "qcom/sm8750-xiaomi-piano.dtb"
+                && dt.dtbSource == "${kernel}/dtbs"
+                && builtins.elem "qcom_ice" systemConfig.boot.initrd.availableKernelModules
+              )
+              [
+                cfg
+                gnome
+              ];
             assert builtins.attrNames configurations == [ "piano-gnome" ];
+            assert
+              gnome.boot.bootspec.extensions."org.nixos.systemd-boot".devicetree
+              == "${gnome.boot.kernelPackages.kernel}/dtbs/${gnome.hardware.deviceTree.name}";
             assert gnome.services.tuned.enable && gnome.services.tuned.ppdSupport;
             assert !gnome.services.power-profiles-daemon.enable;
             assert gnome.services.upower.enable;

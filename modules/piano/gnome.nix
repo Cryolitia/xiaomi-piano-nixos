@@ -1,7 +1,6 @@
 {
   config,
   lib,
-  pkgs,
   pianoSunuefiSrc,
   ...
 }:
@@ -9,6 +8,12 @@
 let
   powerOverlay = "${pianoSunuefiSrc}/linux/bsp/power-profiles";
   patchPackage = import ../../packages/sunuefi-patches.nix;
+  # The board-specific About panel patch is separate from the fingerprint series.
+  gunyahPatch = builtins.path {
+    path =
+      pianoSunuefiSrc
+      + "/linux/desktops/gnome/patches/control-center/0001-about-gunyah-primary-domain.patch";
+  };
   powerProfiles = [
     "piano-power-saver"
     "piano-balanced"
@@ -29,8 +34,18 @@ in
         gnome-control-center = patchPackage {
           inherit lib;
           sunuefiSrc = pianoSunuefiSrc;
-          package = previous.gnome-control-center;
+          package = previous.gnome-control-center.overrideAttrs (old: {
+            patches = (old.patches or [ ]) ++ [ gunyahPatch ];
+          });
           component = "gnome-control-center";
+        };
+        gnome-shell = patchPackage {
+          inherit lib;
+          sunuefiSrc = pianoSunuefiSrc;
+          package = previous.gnome-shell;
+          component = "gnome-shell";
+          # 51.2 includes the D-Bus Lock reply fix.
+          seriesVersion = if lib.versionOlder previous.gnome-shell.version "51.2" then "51.0" else "51.2";
         };
         gnome-settings-daemon = previous.callPackage ../../packages/gnome-settings-daemon {
           inherit (previous) gnome-settings-daemon;
@@ -61,14 +76,6 @@ in
     services.tuned = {
       enable = lib.mkDefault true;
       ppdSupport = lib.mkDefault true;
-      # Keep GNOME's power mode selector as the desktop entry point.
-      package = lib.mkDefault (
-        pkgs.tuned.overrideAttrs (old: {
-          postInstall = (old.postInstall or "") + ''
-            rm -f "$out/share/applications/tuned-gui.desktop"
-          '';
-        })
-      );
     };
 
     environment.etc =

@@ -33,7 +33,7 @@ nixpkgs.config.allowUnfreePredicate = pkg:
   builtins.elem (lib.getName pkg) [ "piano-firmware" "piano-fingerprint" ];
 ```
 
-设备树使用统一的工厂基准，实际 RAM 范围和 DDR 信息由 SunUEFI 根据本次 ABL 引导数据回填。使用前先按[安装说明](docs/install.md)更新具备完整 EFI 内存图和标准设备树内存修正的 UEFI 核心；更新 NixOS 源码或 ESP 不会替代固件更新。
+设备树由 Kbuild 随 Linux 编译。每个系统代际都从自己的内核包加载 `qcom/sm8750-xiaomi-piano.dtb`，SunUEFI 根据本次 ABL 引导数据回填实际 RAM 范围和 DDR 信息。使用前先按[安装说明](docs/install.md)更新具备完整 EFI 内存图和标准设备树内存修正的 UEFI 核心；更新 NixOS 源码或 ESP 不会替代固件更新。
 
 触摸屏和触控笔都通过内核提供标准输入。蓝牙笔的自动初始化默认关闭。使用蓝牙笔时，设置 `hardware.xiaomi.piano.pen.enable = true;` 开启。
 

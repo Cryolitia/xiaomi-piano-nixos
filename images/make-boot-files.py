@@ -9,6 +9,8 @@ import re
 import shutil
 import struct
 
+from fdt import fdt_info
+
 
 def require(condition, reason):
     if not condition:
@@ -134,16 +136,15 @@ def validate_initrd(path):
 
 
 def validate_device_tree(path):
-    with path.open("rb") as stream:
-        header = stream.read(40)
-    require(len(header) == 40, "The device tree header is incomplete.")
-    magic, size, _, _, _, version, compatible, _, _, _ = struct.unpack(">10I", header)
+    # Match SunUEFI's Kbuild checks before publishing the systemd-boot entry.
+    board = fdt_info(path)
     require(
-        magic == 0xD00DFEED
-        and size == path.stat().st_size
-        and version >= 17
-        and compatible <= 17,
-        "Expected a complete flattened device tree compatible with version 17.",
+        board["compatible"] == ["xiaomi,piano", "qcom,sm8750"],
+        "Expected the Xiaomi Piano device tree.",
+    )
+    require(
+        not board["chosen_bootargs"],
+        "The Piano device tree must leave kernel options to the boot entry.",
     )
 
 

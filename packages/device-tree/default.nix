@@ -1,52 +1,31 @@
 {
   lib,
-  stdenvNoCC,
-  python3,
-  dtc,
-  buildPackages,
-  kernelSource,
-  sunuefiSrc,
-  panel ? "auto",
-  boardDtb ? null,
+  runCommand,
+  kernel,
+  deviceTreeName,
 }:
 
-assert builtins.elem panel [
-  "auto"
-  "boe"
-  "csot"
-];
-stdenvNoCC.mkDerivation {
-  pname = "piano-device-tree";
-  version = "1";
-  dontUnpack = true;
-  nativeBuildInputs = [
-    python3
-    dtc
-    buildPackages.stdenv.cc
-  ];
-
-  buildPhase = ''
-    runHook preBuild
-
-    # The adapter supplies Nix paths; all board data and transforms follow
-    # the pinned SunUEFI source.
-    python3 ${./build.py} ${sunuefiSrc} ${kernelSource} ${panel} \
-      ${lib.escapeShellArg (if boardDtb == null then "-" else "${boardDtb}")}
-
-    runHook postBuild
-  '';
-
-  installPhase = ''
-    mkdir -p "$out"
-    cp piano.dtb manifest.json "$out/"
-  '';
-
-  meta = {
-    description = "Piano Linux device tree for the existing SunUEFI runtime handoff";
-    license = with lib.licenses; [
-      gpl2Only
-      bsd2
-    ];
-    platforms = [ "aarch64-linux" ];
-  };
-}
+# Keep the standalone flake output for callers that need just the board DTB.
+# Boot entries use the matching kernel's dtbs directory directly.
+runCommand "piano-device-tree-${kernel.version}"
+  {
+    meta = {
+      description = "Xiaomi Pad 8 Pro device tree built with the Piano kernel";
+      license = with lib.licenses; [
+        gpl2Only
+        bsd2
+      ];
+      platforms = [ "aarch64-linux" ];
+    };
+  }
+  ''
+    install -Dm644 ${kernel}/dtbs/${deviceTreeName} "$out/piano.dtb"
+    digest=$(sha256sum "$out/piano.dtb")
+    cat > "$out/manifest.json" <<EOF
+    {
+      "source": "Linux ${kernel.version} Kbuild, ${deviceTreeName}",
+      "sha256": "''${digest%% *}",
+      "device_write_performed": false
+    }
+    EOF
+  ''

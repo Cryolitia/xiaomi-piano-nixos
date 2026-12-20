@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  pianoSunuefiSrc,
   modulesPath,
   ...
 }:
@@ -12,6 +13,7 @@ let
     pkgs.runCommand "piano-linux-boot-files"
       {
         nativeBuildInputs = [ pkgs.python3 ];
+        PYTHONPATH = pkgs.writeTextDir "fdt.py" (builtins.readFile (pianoSunuefiSrc + "/tools/fdt.py"));
       }
       ''
         python3 ${./make-boot-files.py} ${config.system.build.toplevel} "$out" \

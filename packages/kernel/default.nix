@@ -15,7 +15,8 @@ let
   seriesFile = policy.kernel.patch_series;
   patchDirectory = builtins.dirOf seriesFile;
   series = builtins.fromJSON (builtins.readFile (sunuefiSrc + "/${seriesFile}"));
-  # Unrelated UEFI, device-tree and runtime changes must not rebuild Linux.
+  # Kbuild takes the board DTS from the series. Keep unrelated UEFI and
+  # userspace changes out of the kernel build inputs.
   kernelInputs = lib.cleanSourceWith {
     name = "piano-kernel-inputs";
     src = sunuefiSrc;
@@ -51,14 +52,14 @@ let
   archivePath = "linux/kernel/v${lib.versions.major series.kernel_version}.x/linux-${series.kernel_version}.tar.xz";
   kernelArchive =
     assert lib.assertMsg (
-      series.base_commit == "d50d994bffa3c7c6db2d8bc4c5f0c55e3f46b0cd"
+      series.base_commit == "5c986616994475d0e5f56f22dfddd2fadcd2c07b"
     ) "Update the Piano kernel source hashes for SunUEFI base ${series.base_commit}";
     fetchurl {
       urls = [
         "https://mirrors.ustc.edu.cn/kernel.org/${archivePath}"
         "mirror://kernel/${archivePath}"
       ];
-      hash = "sha256-ecZt3mbNlod/zej302rslGsfQj0rl7WnsXUbdcdk89E=";
+      hash = "sha256-kuEY837JlxuyD5EUTMWQf6xK94mfYBCWgc4kYuDiLuw=";
     };
 
   source = applyPatches {
@@ -67,7 +68,7 @@ let
     src = fetchzip {
       name = "source";
       url = "file://${kernelArchive}";
-      hash = "sha256-P+bNjwB204gzpltpfbI6PvV2uxPagElQIKVJopjhx/8=";
+      hash = "sha256-Ly7PXyG5gOiYqT6J2YO90UE466BRomrWBcFlTE2jBhE=";
     };
     patches = map checkedPatch series.patches ++ [ ./patches/cpufreq-scmi-piano-boost-default.patch ];
     postPatch = ''
@@ -179,7 +180,8 @@ kernel.overrideAttrs (old: {
     # that the upstream kernel may have renamed or made conditional.
     for setting in MODULES BLK_DEV_INITRD RD_XZ DEVTMPFS CGROUPS FHANDLE SECCOMP EXT4_FS \
                    IIO BATTERY_BQ27XXX_IIO QCOM_SPMI_ADC5_GEN3 EROFS_FS_ZIP \
-                   BPF_LSM DEBUG_INFO_BTF ARM_SMMU ARM_SMMU_QCOM; do
+                   BPF_LSM DEBUG_INFO_BTF ARM_SMMU ARM_SMMU_QCOM \
+                   ARCH_QCOM SCSI_UFS_CRYPTO NVMEM_SYSFS; do
       grep -qx "CONFIG_$setting=y" "$piano_config" || {
         echo "Missing required Piano/NixOS kernel setting: $setting" >&2
         exit 1
@@ -213,7 +215,9 @@ kernel.overrideAttrs (old: {
     # subsequent ordinary module autoloading pass.
     for setting in DRM_MSM QCOM_Q6V5_PAS QCOM_PMIC_GLINK PINCTRL_SM8750 \
                    QCOM_GPI_DMA I2C_QCOM_GENI SPI_QCOM_GENI PHY_QCOM_QMP_PCIE \
-                   SCSI_UFSHCD SCSI_UFS_QCOM PHY_QCOM_QMP_UFS; do
+                   SCSI_UFSHCD SCSI_UFS_QCOM PHY_QCOM_QMP_UFS QCOM_INLINE_CRYPTO_ENGINE \
+                   QCOM_SPMI_BCL NVMEM_FM19511 NFC_NDEF COUNTER \
+                   TOUCHSCREEN_NT36532E_SPI HID_NANOSIC_WN8030; do
       grep -qx "CONFIG_$setting=m" "$piano_config" || {
         echo "Piano driver must remain a loadable module: $setting" >&2
         exit 1
