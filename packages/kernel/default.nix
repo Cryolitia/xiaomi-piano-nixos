@@ -52,14 +52,14 @@ let
   archivePath = "linux/kernel/v${lib.versions.major series.kernel_version}.x/linux-${series.kernel_version}.tar.xz";
   kernelArchive =
     assert lib.assertMsg (
-      series.base_commit == "5c986616994475d0e5f56f22dfddd2fadcd2c07b"
+      series.base_commit == "ea5adf2e9e933a41805de530979d773340ee0cc0"
     ) "Update the Piano kernel source hashes for SunUEFI base ${series.base_commit}";
     fetchurl {
       urls = [
         "https://mirrors.ustc.edu.cn/kernel.org/${archivePath}"
         "mirror://kernel/${archivePath}"
       ];
-      hash = "sha256-kuEY837JlxuyD5EUTMWQf6xK94mfYBCWgc4kYuDiLuw=";
+      hash = "sha256-QtDpenVz83e5jzcraaccTnVRyWlJN5FxNPB21JYQMKE=";
     };
 
   source = applyPatches {
@@ -68,7 +68,7 @@ let
     src = fetchzip {
       name = "source";
       url = "file://${kernelArchive}";
-      hash = "sha256-Ly7PXyG5gOiYqT6J2YO90UE466BRomrWBcFlTE2jBhE=";
+      hash = "sha256-/edG9iboaI5cmGCLyUiCe0RPtodSPbJczdK/HzjmtVw=";
     };
     patches = map checkedPatch series.patches ++ [ ./patches/cpufreq-scmi-piano-boost-default.patch ];
     postPatch = ''

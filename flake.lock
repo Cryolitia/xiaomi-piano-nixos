@@ -2,11 +2,11 @@
   "nodes": {
     "nixpkgs": {
       "locked": {
-        "lastModified": 1794042290,
-        "narHash": "sha256-ziZn2PvCJE5JEEpqTdxXwJpPB+L3YqoCpTAMCzyaP3U=",
+        "lastModified": 1797460341,
+        "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "f4a03c008967841f2a0b3cb7c436fc6fc31671f6",
+        "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
         "type": "github"
       },
       "original": {
@@ -19,10 +19,10 @@
     "project-sunuefi": {
       "flake": false,
       "locked": {
-        "lastModified": 1797797325,
-        "narHash": "sha256-Jh2RwOxggnX+dvD519kehvYupvYOzUNr6FvfEf163Q0=",
+        "lastModified": 1797863045,
+        "narHash": "sha256-Z8tpTmIiJ9oMhdj1nZfVXCo4DkUWxUQk1x1/CQm5WN8=",
         "ref": "main",
-        "rev": "73f5ed6adaacf1775a7995397ecae9c805847e1c",
+        "rev": "f17be7ac77071bbff2ffee6049628ffc707ef32d",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/slwyts/Project-SunUEFI.git"

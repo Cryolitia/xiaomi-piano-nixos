@@ -51,7 +51,7 @@ sha256sum piano-esp-backup.img piano-root-backup.img > piano-backup.SHA256SUMS
 
 ## 写入启动镜像和系统镜像
 
-从 Android 进入原厂 Fastboot，确认型号和两个目标分区的容量。不要使用设备名为 `SunUEFI-piano` 的 UEFI Fastboot。
+从 Android 进入原厂 Fastboot，确认型号和两个目标分区的容量。不要使用USB 序列号为 `SunUEFI` 的 UEFI Fastboot。
 
 ```sh
 adb -s SERIAL reboot bootloader

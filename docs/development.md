@@ -6,15 +6,15 @@
 
 ## 来源
 
-`flake.lock` 固定 nixpkgs 和 `project-sunuefi`。内核、固件、BSP 和 Mesa 等包的其他源码由各包定义固定提交与 SHA256。
+`flake.lock` 固定 nixpkgs 和 `project-sunuefi`。内核、固件和 BSP 等包的其他源码由各包定义固定提交与 SHA256。
 
 各软件包额外应用的补丁、用途和启用条件见[用户态补丁清单](userland-patches.md)。
 
 - nixpkgs 提供 NixOS、GNOME、systemd-boot 和常规用户空间。
-- Linux 7.3.8 使用 kernel.org 的官方发布包。Nix 缓存未命中时，先从中科大镜像下载，失败后使用 nixpkgs 的 kernel.org 镜像列表。配方校验 SunUEFI 的基线提交、发布包摘要和解包后的源码树，再按 `series.json` 的顺序和 SHA256 应用补丁。Iris 的解码顺序、缓冲池、去块滤波、错误时间戳和未显示帧回收补丁均由该序列提供。NixOS 在序列末尾应用 SCMI 策略补丁，默认启用 CPU boost。
+- Linux 7.3.10 使用 kernel.org 的官方发布包。Nix 缓存未命中时，先从中科大镜像下载，失败后使用 nixpkgs 的 kernel.org 镜像列表。配方校验 SunUEFI 的基线提交、发布包摘要和解包后的源码树，再按 `series.json` 的顺序和 SHA256 应用补丁。Iris 的解码顺序、缓冲池、去块滤波、错误时间戳和未显示帧回收补丁均由该序列提供。NixOS 在序列末尾应用 SCMI 策略补丁，默认启用 CPU boost。
 - SunUEFI 提供内核补丁、设备树、BSP 代码、UCM、固件覆盖清单和设备树校验工具。
 - debian-piano 提供板级初始化和音频拓扑构建来源；piano-firmware 提供设备固件。
-- piano-mesa 提供 A830v1 设备 ID 补丁；AudioReach 提供音频拓扑源码。
+- AudioReach 提供音频拓扑源码。
 
 使用 `nix flake update project-sunuefi` 可单独更新 Project-SunUEFI。内核基线改变时，还要在 `packages/kernel/default.nix` 核对基线提交、归档和解包后的哈希。测试本地改动时，可在构建命令里临时覆盖来源。内核、设备树和 NixOS 模块共用本次指定的源码。
 
@@ -66,7 +66,7 @@ SM8750 的 TFE PIX 驱动按 256 字节对齐行跨度，保证 Y、UV 平面和
 
 ## 显示、传感器与无线身份
 
-MSM 使用驱动默认的单个 DRM 设备提供 GPU 渲染与 KMS 显示。Mesa 26.2.6 从 SunUEFI 的 NixOS 补丁清单取得 Vulkan 显示枚举和 Freedreno framebuffer fetch 修复。后者在 A7xx 及更新 GPU 上同步 GMEM 颜色载入或快速清除与后续着色器读取，避免读到旧像素。
+MSM 使用驱动默认的单个 DRM 设备提供 GPU 渲染与 KMS 显示。Mesa 26.3.2 已能识别 Adreno 830v1。SunUEFI 的 NixOS 补丁处理 Vulkan 显示枚举，并让 Turnip 根据每批细分绘制的大小限制缓冲区，避免越界写入。Freedreno 的 framebuffer fetch 补丁在 A7xx 及更新 GPU 上同步 GMEM 颜色载入或快速清除与后续着色器读取，避免读到旧像素。
 
 GNOME 的内屏 HDR 使用标准 DRM 输出路径。Mutter 根据内核的 EDID／DisplayID、BT.2020 色彩空间和 HDR metadata 属性选择 PQ 输出，负责应用色彩转换、线性合成与面板峰值范围内的色调映射。DPU 使用 IGCv5 解码 PQ 或 Gamma 2.2，经 Gamut v4.3 完成 BT.2020 到 P3-D65 及原厂面板校准，再用 GCv2 转成面板的原生编码；DSI／DSC 保持十位传输。
 
@@ -82,7 +82,7 @@ GNOME 的节能、平衡、性能三档由 NixOS 原生的 TuneD 服务及其 PP
 
 同一模块按外部供电区分自动挂起策略：插电时 `sleep-inactive-ac-type=nothing`，保留原有的自动熄屏和锁屏时间；电池供电时 `sleep-inactive-battery-type=suspend`。logind 的 `HandleLidSwitchExternalPower=lock` 让插电合盖只锁屏，`HandleLidSwitch=suspend` 保留电池合盖挂起。`MemorySleepMode=deep` 指定真正挂起时的内存休眠方式；电源键和菜单仍可请求挂起。USB-C 温度监控要求已确认拔线才能进入挂起，插着 USB-C 线或连接状态不明时，内核会拒绝本次挂起。
 
-GNOME 设置仅在识别到 Gunyah 主域 VMID 3 时隐藏通用的 `vm-other` 行。GNOME Shell 51.0 已回补重复锁屏时的 D-Bus 应答，并在准备睡眠时结束未完成的锁屏动画。合盖使用 GNOME 和 logind 的标准路径。启动或显示配置变化后的短暂保护窗口，以及连接外接显示器时的合盖抑制均保持原样。GDM 登录页不接收 logind 的合盖锁屏广播，插电合盖后仍按其普通闲置时间熄屏。
+GNOME 设置仅在识别到 Gunyah 主域 VMID 3 时隐藏通用的 `vm-other` 行。GNOME Shell 51.1 已回补重复锁屏时的 D-Bus 应答，并在准备睡眠时结束未完成的锁屏动画。合盖使用 GNOME 和 logind 的标准路径。启动或显示配置变化后的短暂保护窗口，以及连接外接显示器时的合盖抑制均保持原样。GDM 登录页不接收 logind 的合盖锁屏广播，插电合盖后仍按其普通闲置时间熄屏。
 
 系统挂起独立于屏幕灭屏。PCIe 在 PHY 和控制器时钟均已开启后完成 RC／PHY 复位，再启动 PHY 并配置 PARF。挂起时先停止 PHY，再撤销控制器、PHY 和端点资源；PMIC GLINK altmode worker 使用上游的 freezable workqueue 修复，避免在设备恢复前访问 Type-C 硬件。该修复不覆盖 UCSI 到 DWC3 的同步角色通知路径。调试闹钟应按 `/sys/class/rtc/rtc*/name` 选择 `rtc-pm8xxx` 对应设备；清醒状态的闹钟中断不能证明 deep 挂起能恢复。[上游 GLINK 修复](https://github.com/torvalds/linux/commit/c7c56b6ec077cb96657494b8c18c2c78625035b1)
 
@@ -94,13 +94,13 @@ GNOME 负责旋转显示和触控、笔输入坐标；不另设旋转守护程�
 
 触摸控制器在普通手指模式下静置后降低扫描频率。内屏关闭后，磁吸键盘可以休眠，WN8030 通过 GPIO97 唤醒平板并恢复背光和触控板设置。比较熄屏功耗时应同时记录键盘背光和 USB 连接状态。
 
-键盘背光和麦克风指示灯通过 LED class 随键盘连接状态注册和移除，驱动保留请求亮度，包括关闭状态。GNOME 设置守护进程 51.0 回补标准 UPower 键盘背光能力的热插拔刷新：设备消失时把背光标为不可用，接回后重新读取实际范围和亮度，由 GNOME Shell 的现有控件更新显示。
+键盘背光和麦克风指示灯通过 LED class 随键盘连接状态注册和移除，驱动保留请求亮度，包括关闭状态。GNOME 设置守护进程 51.1 回补标准 UPower 键盘背光能力的热插拔刷新：设备消失时把背光标为不可用，接回后重新读取实际范围和亮度，由 GNOME Shell 的现有控件更新显示。
 
 指纹通过原生 QTEE 客户端和 libfprint 平台驱动接入标准 fprintd、GNOME 账户设置及 PAM，支持 Linux 独立录入、持久保存、验证、删除和取消。签名 TA 与模型按共享清单校验，供客户端读取的副本保留未压缩形式。原生实现使用独立的 Gatekeeper UID、凭据和模板，状态保存在 `/var/lib/piano-goodix/<LinuxUID>/`，不读取或复制 Android 指纹模板。独立凭据的建立与授权录入使用原厂 Keymaster 和真实 HAT；RPMB 与 Android 共用，Linux UID 隔离不代表独立的物理安全存储。硬件访问由标准 fprintd 管理，GNOME 验证配置关闭 SSH 的指纹认证，保留密码登录。协议和存储边界见[共享指纹实现说明](https://github.com/slwyts/Project-SunUEFI/blob/4e3a010961a470e64f4d12f0a7d8ffc217fb7b36/docs/devel/hardware/led-ir-fingerprint.md)。
 
 板载无线驱动没有取得有效 MAC 时会随机生成地址。启用 NetworkManager 的系统默认使用其标准 `stable` 地址策略，让同一连接配置在保留 NetworkManager 身份数据时跨重启保持地址；连接配置中明确填写的原厂地址优先。蓝牙公共地址由 UEFI 从只读原厂数据取得，经标准 `local-bd-address` 设备树属性交给内核；原厂地址不可用时，固件可从 SoC 身份派生稳定地址。内核通过标准接口将地址提供给 BlueZ，Linux 不再读取 persist 或通过 MGMT 改写控制器地址。
 
-FM19511 是供手机读取的 NFC 标签。内核的 `/dev/ndef0` 默认仅供 root 访问，原始存储通过 NVMEM 提供，射频事件使用 Counter。系统启动和蓝牙初始化均保留标签原有内容。手机感应位置及操作步骤见[上游说明](https://github.com/slwyts/Project-SunUEFI/blob/73f5ed6adaacf1775a7995397ecae9c805847e1c/docs/devel/hardware/bluetooth.md#从-linux-读写-fm19511)。
+FM19511 是供手机读取的 NFC 标签。内核的 `/dev/ndef0` 默认仅供 root 访问，原始存储通过 NVMEM 提供，射频事件使用 Counter。系统启动和蓝牙初始化均保留标签原有内容。手机感应位置及操作步骤见[上游说明](https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/docs/devel/hardware/bluetooth.md#从-linux-读写-fm19511)。
 
 板载 WLAN 的系统挂起策略来自 SunUEFI 的共享 `linux/configs/piano-sleep.config`。NixOS 在构建时核对最终内核配置。设备树为无线模块配置 GPIO18（`wcn_sw_ctrl`）和 GPIO19（`wcn_sw`），并为 VideoCC 提供 `bi_tcxo_div2`、`bi_tcxo_ao_div2` 和 `sleep_clk` 三路时钟。
 
