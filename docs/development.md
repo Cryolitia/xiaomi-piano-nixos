@@ -94,13 +94,13 @@ GNOME 负责旋转显示和触控、笔输入坐标；不另设旋转守护程�
 
 触摸控制器在普通手指模式下静置后降低扫描频率。内屏关闭后，磁吸键盘可以休眠，WN8030 通过 GPIO97 唤醒平板并恢复背光和触控板设置。比较熄屏功耗时应同时记录键盘背光和 USB 连接状态。
 
-键盘背光和麦克风指示灯通过 LED class 随键盘连接状态注册和移除，驱动保留请求亮度，包括关闭状态。GNOME 设置守护进程 51.1 回补标准 UPower 键盘背光能力的热插拔刷新：设备消失时把背光标为不可用，接回后重新读取实际范围和亮度，由 GNOME Shell 的现有控件更新显示。
+键盘背光和麦克风指示灯通过 LED class 随键盘连接状态注册和移除，驱动保留请求亮度，包括关闭状态。GNOME 设置守护进程 51.1 在键盘插拔或 UPower 重连时刷新背光亮度和上限。读取暂时失败时保留上次有效值，亮度为零时仍可调节。只有最后一个背光设备移除或 UPower 离线时，GNOME Shell 才隐藏调节控件。
 
 指纹通过原生 QTEE 客户端和 libfprint 平台驱动接入标准 fprintd、GNOME 账户设置及 PAM，支持 Linux 独立录入、持久保存、验证、删除和取消。签名 TA 与模型按共享清单校验，供客户端读取的副本保留未压缩形式。原生实现使用独立的 Gatekeeper UID、凭据和模板，状态保存在 `/var/lib/piano-goodix/<LinuxUID>/`，不读取或复制 Android 指纹模板。独立凭据的建立与授权录入使用原厂 Keymaster 和真实 HAT；RPMB 与 Android 共用，Linux UID 隔离不代表独立的物理安全存储。硬件访问由标准 fprintd 管理，GNOME 验证配置关闭 SSH 的指纹认证，保留密码登录。协议和存储边界见[共享指纹实现说明](https://github.com/slwyts/Project-SunUEFI/blob/4e3a010961a470e64f4d12f0a7d8ffc217fb7b36/docs/devel/hardware/led-ir-fingerprint.md)。
 
 板载无线驱动没有取得有效 MAC 时会随机生成地址。启用 NetworkManager 的系统默认使用其标准 `stable` 地址策略，让同一连接配置在保留 NetworkManager 身份数据时跨重启保持地址；连接配置中明确填写的原厂地址优先。蓝牙公共地址由 UEFI 从只读原厂数据取得，经标准 `local-bd-address` 设备树属性交给内核；原厂地址不可用时，固件可从 SoC 身份派生稳定地址。内核通过标准接口将地址提供给 BlueZ，Linux 不再读取 persist 或通过 MGMT 改写控制器地址。
 
-FM19511 是供手机读取的 NFC 标签。内核的 `/dev/ndef0` 默认仅供 root 访问，原始存储通过 NVMEM 提供，射频事件使用 Counter。系统启动和蓝牙初始化均保留标签原有内容。手机感应位置及操作步骤见[上游说明](https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/docs/devel/hardware/bluetooth.md#从-linux-读写-fm19511)。
+FM19511 是供手机读取的 NFC 标签。内核的 `/dev/ndef0` 默认仅供 root 访问，原始存储通过 NVMEM 提供，射频事件使用 Counter。系统启动和蓝牙初始化均保留标签原有内容。手机感应位置及操作步骤见[上游说明](https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/docs/devel/hardware/bluetooth.md#从-linux-读写-fm19511)。
 
 板载 WLAN 的系统挂起策略来自 SunUEFI 的共享 `linux/configs/piano-sleep.config`。NixOS 在构建时核对最终内核配置。设备树为无线模块配置 GPIO18（`wcn_sw_ctrl`）和 GPIO19（`wcn_sw`），并为 VideoCC 提供 `bi_tcxo_div2`、`bi_tcxo_ao_div2` 和 `sleep_clk` 三路时钟。
 

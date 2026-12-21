@@ -1,6 +1,6 @@
 # Piano 用户态补丁清单
 
-按 [nixpkgs 23bf3288](https://github.com/NixOS/nixpkgs/tree/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6) 和 [Project-SunUEFI f17be7ac](https://github.com/slwyts/Project-SunUEFI/tree/f17be7ac77071bbff2ffee6049628ffc707ef32d) 核对。统计本项目在 nixpkgs 包上额外应用的源码补丁，包括按条件应用的补丁，不计 nixpkgs 自带补丁、配置和打包脚本。
+按 [nixpkgs 23bf3288](https://github.com/NixOS/nixpkgs/tree/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6) 和 [Project-SunUEFI f79bf2d2](https://github.com/slwyts/Project-SunUEFI/tree/f79bf2d268ea88f1a31cdbccd78ba75664a0c056) 核对。统计本项目在 nixpkgs 包上额外应用的源码补丁，包括按条件应用的补丁，不计 nixpkgs 自带补丁、配置和打包脚本。
 
 - 共 **13 个用户态包、34 个补丁**。
 - `piano-gnome` 的构建依赖中有 **12 个包、33 个补丁**。Freon 只在选用该扩展时生效。下游可以自行替换服务包，也可以选择其他桌面。
@@ -45,7 +45,7 @@
 | Mutter 51.1 | [0001-kms-empty-gamma-bypass][mutter-1] | 将空 Gamma LUT 作为 KMS 旁路请求，避免对空表重采样。 |
 | Mutter | [0003-wayland-touch-ignore-cancelled-grab][mutter-2] | 忽略已取消触摸序列发起的移动或缩放操作，避免访问已清除的 Wayland 焦点。 |
 | GNOME Settings Daemon 51.1 | [0001-power-optional-device-ambient-profile-51][gnome-settings-daemon-1] | 在 Piano 上按环境光曲线、阈值和延时调节亮度，熄屏时暂停，保留 SensorProxy 原始读数。 |
-| GNOME Settings Daemon | [0001-power-refresh-keyboard-backlight-after-hotplug][gnome-settings-daemon-2] | 键盘热插拔或 UPower 重启后重新读取背光范围和亮度，保留关闭状态。 |
+| GNOME Settings Daemon | [0001-power-refresh-keyboard-backlight-after-hotplug][gnome-settings-daemon-2] | 键盘插拔或 UPower 重连后刷新背光范围和亮度，读取暂时失败时保留上次有效值和调节控件。 |
 | GNOME Settings Daemon | [0002-power-restore-screensaver-state-on-startup][gnome-settings-daemon-3] | 启动时查询屏保状态，避免锁屏期间服务重启造成黑屏但背光常亮。 |
 | GNOME 控制中心 51.1 | [0001-about-gunyah-primary-domain][gnome-control-center-1] | 只在确认 Gunyah 主域 VMID 3 且类型为 `vm-other` 时隐藏“关于”中的虚拟化行，底层识别保持原样。 |
 | GNOME 控制中心 | [0001-users-wait-for-verification-before-enrolling][gnome-control-center-2] | 等待 fprintd 停止验证，再开始录入新指纹，避免设备忙。 |
@@ -82,12 +82,12 @@
 | [0ae06b5a](../packages/qcom-va-driver/upstream-patches/0ae06b5aba950694c04f00f7ef79cab4b50599cd.patch) | 将 P010 行跨度对齐到 256 字节。 |
 | [本地策略](../packages/qcom-va-driver/prefer-cpu-small-linear-decode-copies.patch) | 对小型、线性、缓存一致的解码导出优先用 CPU 复制。 |
 
-- [piano-sensors](../packages/sensors/default.nix) 的 [3 个外层补丁](https://github.com/slwyts/Project-SunUEFI/tree/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/piano-sensors) 从只读映射导入本机 vendor 和 ODM 的传感器配置，并提供上表的 libssc 属性、原始向量和命令行工具补丁。后两项是补丁的封装，避免重复统计。
-- [相机 Quad CFA](../packages/camera/quad.nix) 对 Rust 依赖 demosaic 0.3.0 应用 [1 个补丁](https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/demosaic/0.3.0/0001-fix-quad-patterns.patch)，修正 Quad Bayer 不同排列的颜色和像素位置判断。
+- [piano-sensors](../packages/sensors/default.nix) 的 [3 个外层补丁](https://github.com/slwyts/Project-SunUEFI/tree/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/piano-sensors) 从只读映射导入本机 vendor 和 ODM 的传感器配置，并提供上表的 libssc 属性、原始向量和命令行工具补丁。后两项是补丁的封装，避免重复统计。
+- [相机 Quad CFA](../packages/camera/quad.nix) 对 Rust 依赖 demosaic 0.3.0 应用 [1 个补丁](https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/demosaic/0.3.0/0001-fix-quad-patterns.patch)，修正 Quad Bayer 不同排列的颜色和像素位置判断。
 
 ## 树外模块
 
-[v4l2loopback 0.15.4](../packages/camera/default.nix) 是独立于 Linux 源码树的内核模块。[4 个补丁](https://github.com/slwyts/Project-SunUEFI/tree/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/v4l2loopback/0.15.4) 依次实现采集端与生产端的格式协商、原始时间戳和 mmap 缓冲区交接、裁剪查询和默认尺寸、离散分辨率枚举。它们与 `piano-camerad` 配套。
+[v4l2loopback 0.15.4](../packages/camera/default.nix) 是独立于 Linux 源码树的内核模块。[4 个补丁](https://github.com/slwyts/Project-SunUEFI/tree/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/v4l2loopback/0.15.4) 依次实现采集端与生产端的格式协商、原始时间戳和 mmap 缓冲区交接、裁剪查询和默认尺寸、离散分辨率枚举。它们与 `piano-camerad` 配套。
 
 ## 打包差异与排除项
 
@@ -95,37 +95,37 @@
 - [指纹后端](../packages/fingerprint/default.nix) 在构建时插入 Nix store 固件查找路径，供 libfprint 与诊断程序共享。[传感器导入器](../packages/sensors/default.nix) 和 [BSP 脚本](../packages/bsp/transform.py) 也有解释器、工具与运行目录替换。
 - [补丁选择器](../packages/sunuefi-patches.nix) 检查版本和哈希并过滤目标平台。当前未引入 GDM 的 Xsession 改动、PipeWire 的 Debian 专用 V4L2 过渡补丁，也没有引入 SunUEFI 的 FFmpeg、GTK、KWin 等其他发行版补丁。
 
-[mesa-1]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/mesa/display-enumeration-render-only.patch
-[mesa-2]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/mesa/freedreno-gmem-framebuffer-fetch.patch
-[mesa-3]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/mesa/27.0/0003-turnip-tess-factor-buffer.patch
-[bluez-1]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/bluez/5.88/0001-hog-read-uncached-pnp-id.patch
-[bluez-2]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/bluez/5.88/0002-mpris-proxy-handle-signals-in-main-loop.patch
-[libwacom-1]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/libwacom/2.20/0001-spi-digitizers-and-xiaomi-pad.patch
-[libfprint-1]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/libfprint/1.94.100/0001-piano-goodix-uio.patch
-[libfprint-2]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/libfprint/1.94.100/0002-build-goodix-backend-from-source.patch
-[libssc-1]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/piano-sensors/0002-fix-libssc-property-types.patch
-[libssc-2]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/piano-sensors/0003-libssc-raw-vector-reports.patch
-[libssc-3]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/piano-sensors/0003-libssc-raw-vector-reports.patch
-[libssc-4]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/piano-sensors/5/libssc/0005-bound-sensor-open.patch
+[mesa-1]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/mesa/display-enumeration-render-only.patch
+[mesa-2]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/mesa/freedreno-gmem-framebuffer-fetch.patch
+[mesa-3]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/mesa/27.0/0003-turnip-tess-factor-buffer.patch
+[bluez-1]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/bluez/5.88/0001-hog-read-uncached-pnp-id.patch
+[bluez-2]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/bluez/5.88/0002-mpris-proxy-handle-signals-in-main-loop.patch
+[libwacom-1]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/libwacom/2.20/0001-spi-digitizers-and-xiaomi-pad.patch
+[libfprint-1]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/libfprint/1.94.100/0001-piano-goodix-uio.patch
+[libfprint-2]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/libfprint/1.94.100/0002-build-goodix-backend-from-source.patch
+[libssc-1]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/piano-sensors/0002-fix-libssc-property-types.patch
+[libssc-2]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/piano-sensors/0003-libssc-raw-vector-reports.patch
+[libssc-3]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/piano-sensors/0003-libssc-raw-vector-reports.patch
+[libssc-4]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/piano-sensors/5/libssc/0005-bound-sensor-open.patch
 [iio-sensor-proxy-1]: https://github.com/blu-sharky/piano-sensors/blob/65a92202db65ad13493b43fbf15d6abb3b7bcf92/patches/iio-sensor-proxy/ssc-claim-race.patch
-[iio-sensor-proxy-2]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/piano-sensors/5/iio-sensor-proxy/ssc-report-polling-failure.patch
-[gdm-1]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/gdm/51.0/0001-local-display-wait-for-kms-connectors.patch
-[gdm-2]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/gdm/51.0/0003-session-worker-close-cancelled-reauthentication.patch
-[mutter-1]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/linux/desktops/gnome/patches/mutter/0001-kms-empty-gamma-bypass.patch
-[mutter-2]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/linux/desktops/gnome/patches/mutter/0003-wayland-touch-ignore-cancelled-grab.patch
-[gnome-settings-daemon-1]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/gnome-settings-daemon/0001-power-optional-device-ambient-profile-51.patch
-[gnome-settings-daemon-2]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/gnome-settings-daemon/51.0/0001-power-refresh-keyboard-backlight-after-hotplug.patch
-[gnome-settings-daemon-3]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/gnome-settings-daemon/51.0/0002-power-restore-screensaver-state-on-startup.patch
-[gnome-control-center-1]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/linux/desktops/gnome/patches/control-center/0001-about-gunyah-primary-domain.patch
-[gnome-control-center-2]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/gnome-control-center/51.0/0001-users-wait-for-verification-before-enrolling.patch
-[gnome-shell-1]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/gnome-shell/51.0/0001-shell-dbus-lock-reply-when-shown.patch
-[gnome-shell-2]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/gnome-shell/0002-screenshield-lock-before-sleep.patch
+[iio-sensor-proxy-2]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/piano-sensors/5/iio-sensor-proxy/ssc-report-polling-failure.patch
+[gdm-1]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/gdm/51.0/0001-local-display-wait-for-kms-connectors.patch
+[gdm-2]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/gdm/51.0/0003-session-worker-close-cancelled-reauthentication.patch
+[mutter-1]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/linux/desktops/gnome/patches/mutter/0001-kms-empty-gamma-bypass.patch
+[mutter-2]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/linux/desktops/gnome/patches/mutter/0003-wayland-touch-ignore-cancelled-grab.patch
+[gnome-settings-daemon-1]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/gnome-settings-daemon/0001-power-optional-device-ambient-profile-51.patch
+[gnome-settings-daemon-2]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/gnome-settings-daemon/51.0/0001-power-refresh-keyboard-backlight-after-hotplug.patch
+[gnome-settings-daemon-3]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/gnome-settings-daemon/51.0/0002-power-restore-screensaver-state-on-startup.patch
+[gnome-control-center-1]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/linux/desktops/gnome/patches/control-center/0001-about-gunyah-primary-domain.patch
+[gnome-control-center-2]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/gnome-control-center/51.0/0001-users-wait-for-verification-before-enrolling.patch
+[gnome-shell-1]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/gnome-shell/51.0/0001-shell-dbus-lock-reply-when-shown.patch
+[gnome-shell-2]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/gnome-shell/0002-screenshield-lock-before-sleep.patch
 [freon-1]: ../packages/freon/freon-pause-display-polling.patch
-[pipewire-1]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/pipewire/1.6.9/0004-gst-retain-running-caps.patch
-[pipewire-2]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/pipewire/1.6.9/0006-gst-copy-memptr.patch
-[pipewire-3]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/pipewire/1.6.12/0007-v4l2-copy-buffer-pool.patch
-[pipewire-4]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/pipewire/1.6.9/0013-gst-report-incompatible-capture-format.patch
-[pipewire-5]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/pipewire/1.6.9/0009-client-node-empty-params.patch
-[pipewire-6]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/pipewire/1.6.9/0012-libcamera-apply-negotiated-framerate.patch
-[pipewire-7]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/pipewire/1.6.9/0014-libcamera-report-validated-format.patch
-[pipewire-8]: https://github.com/slwyts/Project-SunUEFI/blob/f17be7ac77071bbff2ffee6049628ffc707ef32d/patches/pipewire/1.6.9/0015-libcamera-enumerate-formats-by-index.patch
+[pipewire-1]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/pipewire/1.6.9/0004-gst-retain-running-caps.patch
+[pipewire-2]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/pipewire/1.6.9/0006-gst-copy-memptr.patch
+[pipewire-3]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/pipewire/1.6.12/0007-v4l2-copy-buffer-pool.patch
+[pipewire-4]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/pipewire/1.6.9/0013-gst-report-incompatible-capture-format.patch
+[pipewire-5]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/pipewire/1.6.9/0009-client-node-empty-params.patch
+[pipewire-6]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/pipewire/1.6.9/0012-libcamera-apply-negotiated-framerate.patch
+[pipewire-7]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/pipewire/1.6.9/0014-libcamera-report-validated-format.patch
+[pipewire-8]: https://github.com/slwyts/Project-SunUEFI/blob/f79bf2d268ea88f1a31cdbccd78ba75664a0c056/patches/pipewire/1.6.9/0015-libcamera-enumerate-formats-by-index.patch
