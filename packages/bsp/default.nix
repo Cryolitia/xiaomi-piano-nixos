@@ -43,6 +43,11 @@ let
     url = speakerDap.acdb_url;
     sha256 = builtins.head speakerDap.acdb_sha256;
   };
+  speakerDax = fetchurl {
+    name = "dax-default.xml";
+    url = speakerDap.dax_url;
+    sha256 = speakerDap.dax_sha256;
+  };
   runtimePython = if withPen then python3.withPackages (ps: [ ps.pygobject3 ]) else python3;
 in
 stdenv.mkDerivation {
@@ -63,7 +68,10 @@ stdenv.mkDerivation {
   buildPhase = ''
     runHook preBuild
 
-    python3 ${./transform.py} prepare "$PWD" ${debianPianoSrc} ${audioReachSrc} ${speakerAcdb}
+    python3 ${./transform.py} prepare "$PWD" \
+      ${debianPianoSrc} ${audioReachSrc} ${speakerAcdb} ${
+        lib.optionalString (speakerDap ? dax_url) (toString speakerDax)
+      }
 
     runHook postBuild
   '';
@@ -89,8 +97,8 @@ stdenv.mkDerivation {
         --prefix GI_TYPELIB_PATH : ${lib.getLib glib}/lib/girepository-1.0
     ''}
 
-    mkdir -p "$out/lib"
-    cp -r firmware/. "$out/lib/firmware/"
+    mkdir -p "$out/lib/firmware"
+    cp -r firmware/qcom "$out/lib/firmware/"
 
     wrapProgram "$out/libexec/piano/usb-network" \
       --prefix PATH : ${

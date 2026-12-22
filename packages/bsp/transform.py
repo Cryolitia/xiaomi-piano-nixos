@@ -85,9 +85,12 @@ def runtime_helpers(source):
     return load_module("piano_helpers", source / "tools/build_piano_runtime_helpers.py")
 
 
-def prepare_source(source, debian, macros, speaker_acdb):
+def prepare_source(source, debian, macros, speaker_acdb, speaker_dax):
+    calibration = {"speaker_acdb": speaker_acdb}
+    if speaker_dax is not None:
+        calibration["speaker_dax"] = speaker_dax
     runtime_helpers(source).build_topology(
-        debian, macros, Path.cwd() / "firmware", speaker_acdb=speaker_acdb
+        debian, macros, Path.cwd() / "firmware", **calibration
     )
 
 
@@ -99,6 +102,7 @@ def main():
     prepare.add_argument("debian", type=Path)
     prepare.add_argument("macros", type=Path)
     prepare.add_argument("speaker_acdb", type=Path)
+    prepare.add_argument("speaker_dax", type=Path, nargs="?")
     install = commands.add_parser("install", help="install runtime scripts and data")
 
     for name in ("sunuefi", "output", "shell", "python"):
@@ -109,7 +113,9 @@ def main():
     args = parser.parse_args()
 
     if args.command == "prepare":
-        prepare_source(args.sunuefi, args.debian, args.macros, args.speaker_acdb)
+        prepare_source(
+            args.sunuefi, args.debian, args.macros, args.speaker_acdb, args.speaker_dax
+        )
     else:
         installer = ScriptInstaller(args)
         source = Path(args.sunuefi)

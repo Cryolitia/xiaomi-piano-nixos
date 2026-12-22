@@ -16,6 +16,8 @@
 - debian-piano 提供板级初始化和音频拓扑构建来源；piano-firmware 提供设备固件。
 - AudioReach 提供音频拓扑源码。
 
+当 Project-SunUEFI 的调音清单包含 `dax_url` 时，BSP 会结合原厂 ACDB 和 `dax-default.xml` 构建横屏扬声器拓扑。切换到这一代系统前，先更新支持 `foursemi-re25` 的 SunUEFI。固件从本机只读获取四颗扬声器的电阻，校准数据不随软件包分发。缺少校准时内核会停止启动这条外放通路，可从启动菜单选择升级前的系统代际恢复播放。
+
 使用 `nix flake update project-sunuefi` 可单独更新 Project-SunUEFI。内核基线改变时，还要在 `packages/kernel/default.nix` 核对基线提交、归档和解包后的哈希。测试本地改动时，可在构建命令里临时覆盖来源。内核、设备树和 NixOS 模块共用本次指定的源码。
 
 ```sh
