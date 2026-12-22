@@ -73,9 +73,16 @@ def install_shared_resources(source, installer, with_pen):
         shutil.copyfile(
             source / "linux/bsp/common/usr/share/piano/pen/p81c-radio.json", radio
         )
+    common = source / "linux/bsp/common"
+    for directory in ("alsa", "wireplumber"):
+        shutil.copytree(
+            common / "usr/share" / directory,
+            installer.output / "share" / directory,
+            dirs_exist_ok=True,
+        )
     shutil.copytree(
-        source / "linux/bsp/common/usr/share/alsa",
-        installer.output / "share/alsa",
+        common / "etc/wireplumber/wireplumber.conf.d",
+        installer.output / "share/wireplumber/wireplumber.conf.d",
         dirs_exist_ok=True,
     )
 

@@ -19,10 +19,10 @@
     "project-sunuefi": {
       "flake": false,
       "locked": {
-        "lastModified": 1797933936,
-        "narHash": "sha256-O+KFnldS9GxAabwLxYgPMOC7JKZVQ4Cfac5cmyw/ZEg=",
+        "lastModified": 1797940044,
+        "narHash": "sha256-TIe28ngmgz/im4YwzNkmRpcOfL7oe3TnBT5xof8mMuA=",
         "ref": "main",
-        "rev": "cce8b3ee11fb47451f7ed122c02e875ab1bbfc87",
+        "rev": "7bac63af7f4b33a326edc9ee482852c0b91b3121",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/slwyts/Project-SunUEFI.git"

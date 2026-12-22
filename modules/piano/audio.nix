@@ -30,24 +30,8 @@ in
     pipewire-pulse."60-piano-audio"."stream.properties" = stereo;
   };
 
-  # Rename the physical ALSA endpoints; keep backend details out of GNOME.
-  services.pipewire.wireplumber.extraConfig."50-piano-audio"."monitor.alsa.rules" = [
-    {
-      matches = [ { "node.name" = "alsa_output.platform-soc_sound-ml.HiFi__Speaker__sink"; } ];
-      actions.update-props = {
-        "node.description" = "内置扬声器";
-        "node.nick" = "内置扬声器";
-      };
-    }
-    {
-      matches = [ { "node.name" = "alsa_input.platform-soc_sound-ml.HiFi__Mic__source"; } ];
-      actions.update-props = {
-        "node.description" = "内置麦克风";
-        "node.nick" = "内置麦克风";
-        "audio.position" = [ "MONO" ];
-      };
-    }
-  ];
+  # Keep the speaker routing and DAP policy in sync with the packaged topology.
+  services.pipewire.wireplumber.configPackages = [ pianoPackages.bsp ];
 
   systemd.user.services = lib.mkIf config.services.pipewire.enable {
     pipewire.environment.ALSA_CONFIG_UCM2 = ucmPath;
